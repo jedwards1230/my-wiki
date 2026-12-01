@@ -336,6 +336,24 @@ class HookTest(unittest.TestCase):
             len(fake.prompts), 1, "a fresh pending stretch starts a fresh clock"
         )
 
+    def test_overdue_evaluation_restarts_the_pending_clock(self):
+        self.write(assistant(DURABLE, 20))
+        fake = FakeEvaluator((True, ""))
+        server = [{"id": "b1", "type": "shell", "status": "running"}]
+        self.stop(T0 + 1000, fake, background_tasks=server)
+        overdue = T0 + 1000 + wc.PENDING_MAX + 1
+        self.stop(overdue, fake, background_tasks=server)  # evaluated anyway
+        self.assertEqual(len(fake.prompts), 1)
+
+        # New work in a later window must wait its own PENDING_MAX.
+        self.write(assistant(DURABLE, overdue - T0 + 100))
+        agent = [{"id": "a2", "type": "subagent", "status": "running"}]
+        for later in (overdue + 700, overdue + 3600, overdue + wc.PENDING_MAX):
+            self.assertIsNone(self.stop(later, fake, background_tasks=agent))
+        self.assertEqual(len(fake.prompts), 1)
+        self.stop(overdue + 700 + wc.PENDING_MAX + 1, fake, background_tasks=agent)
+        self.assertEqual(len(fake.prompts), 2)
+
     def test_concurrent_runs_evaluate_and_suggest_once(self):
         import threading
         import time as _time

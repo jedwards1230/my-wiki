@@ -468,11 +468,11 @@ def run(payload, now=None, dry_run=False, evaluator=None):
                 trace(f"background work in flight: {pending} task(s)")
                 return None
             trace(f"work pending for over {PENDING_MAX}s; evaluating anyway")
-        else:
-            state.pop("pending_since", None)
 
         # Claim the window before anything slow, so a concurrent run sees the
-        # debounce and exits instead of calling the evaluator too.
+        # debounce and exits instead of calling the evaluator too. Evaluating
+        # ends any pending stretch, so the next one waits its own PENDING_MAX.
+        state.pop("pending_since", None)
         state["last_eval"] = now
         _save_state(state_path, state, dry_run)
 
