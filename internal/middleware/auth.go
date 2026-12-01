@@ -17,7 +17,7 @@ const userContextKey contextKey = iota
 
 // UserInfo holds the authenticated user's identity extracted from JWT claims.
 type UserInfo struct {
-	Subject  string   // sub claim — unique user ID from Authentik
+	Subject  string   // sub claim — unique user ID from the OIDC provider
 	Username string   // preferred_username claim
 	Email    string   // email claim
 	Name     string   // name claim (display name)
@@ -53,7 +53,7 @@ type AuthConfig struct {
 
 	// AllowAnyUser must be set to true to explicitly opt out of the group allowlist
 	// requirement. Only set this if you trust every user your OIDC provider will
-	// issue a token for (e.g. a single-tenant Authentik instance with one application).
+	// issue a token for (e.g. a single-tenant provider with one application).
 	AllowAnyUser bool
 
 	// ResourceMetadataURL is the RFC 9728 Protected Resource Metadata URL.

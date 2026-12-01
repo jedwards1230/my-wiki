@@ -26,7 +26,7 @@ type inboxChangeRecorder interface {
 
 // inboxPoller periodically walks the inbox/ tree and feeds mtime-based changes
 // into the dispatch router. It exists because the fsnotify VaultWatcher is
-// blind to writes made on a different kernel: the production deployment runs
+// blind to writes made on a different kernel: a deployment can run
 // wiki-server and the obsidian-headless sync container in separate pods on
 // separate nodes sharing one NFS (RWX) volume, and inotify events do not cross
 // NFS clients. stat()/mtime, unlike inotify, DOES propagate over NFS, so a

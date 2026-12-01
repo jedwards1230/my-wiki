@@ -55,7 +55,16 @@ A macOS LaunchAgent for daily lint (`--instance-name` is appended to the plist l
 
 Helm chart: `oci://ghcr.io/jedwards1230/charts/my-wiki`. Images: `ghcr.io/jedwards1230/my-wiki`. Both released by `release.yml` on push to `main` (semver via `semver:patch|minor|major` PR labels; `semver:none`, or a PR touching only dev-only files, skips the release — see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
-Key Helm values (see `deploy/helm/my-wiki/values.yaml` for the full list): `instanceName` sets `WIKI_INSTANCE_NAME` and is surfaced by the `whoami` MCP tool so agents can distinguish multiple wiki instances. `obsidianSync.standalone: true` moves obsidian-headless to a separate Deployment: the vault still needs an RWX PVC, but obsidian-headless's SQLite sync state lives under `$HOME` and SQLite's WAL shared memory can't run on NFS (which RWX means, including Longhorn RWX), so it also needs its own RWO volume — `obsidianSync.homePersistence`, on by default. The same applies to the in-pod sidecar whenever the shared PVC is RWX.
+```bash
+kubectl create secret generic wiki-obsidian \
+  --from-literal=OBSIDIAN_EMAIL=... --from-literal=OBSIDIAN_PASSWORD=... --from-literal=OBSIDIAN_E2E_PASSWORD=...
+helm install wiki oci://ghcr.io/jedwards1230/charts/my-wiki \
+  --set obsidianSecretName=wiki-obsidian --set auth.disabled=true   # or auth.jwt.* for OIDC
+```
+
+The chart fails closed: it refuses to render until you pick `auth.jwt.enabled` (OIDC) or explicitly acknowledge `auth.disabled=true`. It creates no Secrets — point `obsidianSecretName` (and `webhooks.secrets.existingSecretName`) at Secrets you manage, or ship them through `extraManifests`. Ingress, TLS, storage classes, metrics and the webhook `PrometheusRule` are all off or cluster-default until set; controller-specific behavior (cert-manager, auth/allowlist middleware, dashboard discovery) goes in `ingress.annotations` / `mcp.ingress.annotations`. [`deploy/helm/my-wiki/example-values.yaml`](deploy/helm/my-wiki/example-values.yaml) exercises most options.
+
+Key Helm values (see `deploy/helm/my-wiki/values.yaml` for the full list): `instanceName` sets `WIKI_INSTANCE_NAME` and is surfaced by the `whoami` MCP tool so agents can distinguish multiple wiki instances. `obsidianSync.standalone: true` moves obsidian-headless to a separate Deployment: the vault still needs an RWX PVC, but obsidian-headless's SQLite sync state lives under `$HOME` and SQLite's WAL shared memory can't run on NFS (and most RWX backends are NFS-based), so it also needs its own RWO volume — `obsidianSync.homePersistence`, on by default. The same applies to the in-pod sidecar whenever the shared PVC is RWX.
 
 Because that RWO volume is mounted by the sync pod alone, wiki-server cannot read the sync state directly in standalone mode. The sync container instead mirrors its liveness onto the shared volume at `obsidianSync.heartbeat.path`, which wiki-server exports as a freshness metric — see [docs/METRICS.md](docs/METRICS.md).
 

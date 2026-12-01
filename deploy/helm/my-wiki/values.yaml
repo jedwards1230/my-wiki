@@ -28,8 +28,11 @@ ingress:
   className: ""
   annotations: {}
   host: wiki.example.com
+  # TLS is rendered only when secretName is set. The Secret is not created by
+  # this chart — provision it with cert-manager (via ingress.annotations), or
+  # any other way.
   tls:
-    secretName: wiki-tls
+    secretName: ""
 
 obsidian:
   vault: "My Wiki"
@@ -51,10 +54,10 @@ obsidianSync:
   #
   # obsidian-headless keeps a SQLite sync-state DB at
   # $HOME/.config/obsidian-headless/sync/<vault-id>/state.db. SQLite's WAL
-  # shared-memory (-shm) file cannot be created or sized on NFS, and RWX always
-  # means NFS — Longhorn RWX included, since it exports volumes through an
-  # NFSv4 share-manager pod. So the vault wants RWX (plain file I/O over NFS is
-  # fine) while the sync home needs RWO.
+  # shared-memory (-shm) file cannot be created or sized on NFS, and most RWX
+  # backends are NFS-based — including block-storage systems that serve RWX
+  # volumes through an NFS export. So the vault wants RWX (plain file I/O over
+  # NFS is fine) while the sync home needs RWO.
   #
   # Applies whenever the shared data volume is ReadWriteMany: every standalone
   # deployment (standalone mandates RWX) and any sidecar deployment on an RWX
@@ -73,8 +76,8 @@ obsidianSync:
   #
   # Upgrading an existing standalone install: /data/home moves to this new,
   # empty volume, so the first rollout re-runs `ob sync-setup` and re-syncs from
-  # an empty state.db (671 KB on the reference deployment — re-syncing is
-  # cheaper than migrating). The old home is left behind on the shared volume,
+  # an empty state.db (typically well under a megabyte — re-syncing is cheaper
+  # than migrating). The old home is left behind on the shared volume,
   # including the unrotated sync.log; delete
   # <shared-volume>/home/.config/obsidian-headless once the new pod is healthy.
   homePersistence:
@@ -167,23 +170,26 @@ persistence:
   size: 5Gi
 
 # Pod-level securityContext applied to both the wiki server and (when standalone)
-# wiki-sync Deployments. fsGroup is hardcoded to 100 because the wiki image
-# expects files to be group-writable by the users (100) group. fsGroupChangePolicy
-# defaults to OnRootMismatch to skip kubelet's recursive chown on every rollout
-# once the volume root has the right group — important for large NFS volumes.
+# wiki-sync Deployments, rendered as-is. The image runs as uid/gid 1001 (`wiki`),
+# so fsGroup defaults to 1001 to make mounted volumes group-writable for it.
+# Volumes that already carry a different group (e.g. data written by an earlier
+# install) can keep it by setting fsGroup to that GID. fsGroupChangePolicy
+# OnRootMismatch skips kubelet's recursive chown on every rollout once the volume
+# root has the right group — important for large network volumes. Helm merges
+# maps, so `podSecurityContext: {}` keeps these defaults; use `null` to drop them.
 podSecurityContext:
+  fsGroup: 1001
   fsGroupChangePolicy: OnRootMismatch
 
-# Name of the K8s Secret containing OBSIDIAN_EMAIL, OBSIDIAN_PASSWORD, OBSIDIAN_E2E_PASSWORD.
-# Create this secret however you like (kubectl, Sealed Secrets, External Secrets, etc.)
+# Name of the K8s Secret holding the Obsidian account credentials. The chart
+# does not create it — use kubectl, External Secrets, Sealed Secrets, SOPS, or
+# ship one through extraManifests.
 obsidianSecretName: ""  # defaults to {{ .Release.Name }}-obsidian
-
-homepage:
-  enabled: false
-  name: "Wiki"
-  description: "Home knowledge base"
-  group: "Web Services"
-  icon: "obsidian.png"
+# Key names inside that Secret.
+obsidianSecretKeys:
+  email: OBSIDIAN_EMAIL
+  password: OBSIDIAN_PASSWORD
+  e2ePassword: OBSIDIAN_E2E_PASSWORD
 
 resources:
   setupSync:
@@ -200,9 +206,11 @@ resources:
     limits:
       cpu: 200m
       memory: 256Mi
-  # Steady state is ~380Mi, but every edit-triggered re-render builds a second
-  # snapshot while the live one is still held, so peaks reach ~1.5Gi. Sized to
-  # match the homelab deployment.
+  # Steady state is ~380Mi for a vault of a few hundred pages, but every
+  # edit-triggered re-render builds a second snapshot while the live one is
+  # still held, so peaks reach ~1.5Gi. Consider setting GOMEMLIMIT to ~85% of
+  # the memory limit via wikiServer.extraEnv so the Go GC works hard near the
+  # ceiling instead of letting the heap run into the OOM killer.
   wikiServer:
     requests:
       cpu: 50m
@@ -211,13 +219,37 @@ resources:
       cpu: 500m
       memory: 2Gi
 
+# Extra configuration for the wiki-server container.
+wikiServer:
+  # Additional env vars, e.g.:
+  #   - name: GOMEMLIMIT
+  #     value: "1740MiB"
+  extraEnv: []
+  # Additional envFrom sources (ConfigMap/Secret refs).
+  envFrom: []
+
+# Annotations on the wiki-server Deployment object itself (not its pods — see
+# podAnnotations for those).
+deploymentAnnotations: {}
+
 mcp:
   enabled: false
   port: 8081
-  # Separate Ingress resource for /mcp path.
+  # Separate Ingress resource for the /mcp path. Inherits ingress.className,
+  # ingress.host, ingress.tls and ingress.annotations.
   ingress:
     enabled: false
-    middleware: ""  # Traefik middleware (e.g., kube-system-redirect-lan-auth@kubernetescrd)
+    # Extra annotations for the MCP Ingress only, merged over
+    # ingress.annotations (these win on key conflicts) — e.g. an
+    # ingress-controller auth or IP-allowlist annotation. Note the MCP Ingress
+    # also inherits every ingress.annotations key, including any auth
+    # annotation set for the site.
+    annotations: {}
+    # Exposing /mcp without app-level auth grants full write access, so the
+    # chart refuses mcp.ingress.enabled unless auth.jwt.enabled=true or this is
+    # set true to acknowledge that the ingress layer enforces access control
+    # (configured through the annotations above).
+    externalAuth: false
   # NetworkPolicy restricting which namespaces can reach the MCP port.
   # When disabled (default), the MCP port is reachable from any pod in the cluster.
   networkPolicy:
@@ -240,7 +272,7 @@ auth:
   # Protects /mcp and mutating /api/ routes (and reads when auth.authReads=true).
   jwt:
     enabled: false
-    # Must exactly match the iss claim emitted by your OIDC provider (e.g. Authentik).
+    # Must exactly match the iss claim emitted by your OIDC provider.
     issuer: ""
     # OAuth2 client ID / expected aud claim.
     audience: ""
@@ -249,27 +281,13 @@ auth:
     allowedGroups: []
     # Fail-closed default: when allowedGroups is empty, the server refuses to start
     # unless this is set to true. Only enable when you trust every user your OIDC
-    # provider will issue a token for (e.g. a single-tenant Authentik instance).
+    # provider will issue a token for (e.g. a single-tenant provider/application).
     allowAnyUser: false
     # RFC 9728 Protected Resource Metadata URL — when set, 401 responses include
-    # WWW-Authenticate header for MCP OAuth discovery.
+    # a WWW-Authenticate header pointing MCP clients at it for OAuth discovery.
+    # The metadata document itself is not served by this chart; host it at
+    # this URL (e.g. via your OIDC provider or an ingress route).
     resourceMetadataUrl: ""
-
-  # OAuth discovery sidecar (nginx serving RFC 9728 + 8414 metadata).
-  # Required for Claude Desktop / Custom Connectors to discover how to auth.
-  discovery:
-    enabled: false
-    providerSlug: ""        # Authentik provider slug (e.g., "my-wiki")
-    resourceUrl: ""         # External URL (e.g., "https://wiki.example.com")
-    authentikInternalUrl: "http://authentik-server.authentik.svc.cluster.local:9000"
-    authentikExternalHost: "auth.example.com"
-    resources:
-      requests:
-        cpu: 5m
-        memory: 16Mi
-      limits:
-        cpu: 50m
-        memory: 32Mi
 
 metrics:
   enabled: false
@@ -358,14 +376,14 @@ webhooks:
 
   # Name of an existing Kubernetes Secret that provides the env vars named
   # in consumer secretEnvKey/bearerEnvKey. The Secret is NOT created by this
-  # chart; create it via kubectl, Sealed Secrets, 1Password Operator, etc.
+  # chart; create it via kubectl, External Secrets, Sealed Secrets, etc.
   secrets:
     existingSecretName: ""
 
   # PrometheusRule for alerting on dispatch failures. Requires the Prometheus
   # Operator CRDs to be installed in the cluster.
   alerts:
-    enabled: true
+    enabled: false
     failureRateThreshold: 0.1
     droppedDeliveriesFor: 5m
     queueDepthThreshold: 100
@@ -380,5 +398,9 @@ podAnnotations: {}
 # wiki-sync pods.
 podLabels: {}
 
-# Inject arbitrary manifests (e.g., OnePasswordItem, NetworkPolicy, ServiceMonitor)
+# Extra manifests rendered with the release (e.g. an ExternalSecret,
+# SealedSecret, or NetworkPolicy). Each entry is a map, rendered verbatim, or a
+# YAML string, passed through `tpl` so {{ .Release.Name }} etc. are expanded.
+# Maps are not templated, so literal `{{ }}` (e.g. PrometheusRule
+# annotations) survives untouched.
 extraManifests: []

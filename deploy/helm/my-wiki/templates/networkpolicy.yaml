@@ -33,10 +33,4 @@ spec:
       ports:
         - port: {{ .Values.mcp.port }}
           protocol: TCP
-    {{- if .Values.auth.discovery.enabled }}
-    # Allow OAuth metadata sidecar port from anywhere (serves discovery docs)
-    - ports:
-        - port: 8090
-          protocol: TCP
-    {{- end }}
 {{- end }}

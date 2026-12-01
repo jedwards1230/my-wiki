@@ -289,7 +289,7 @@ func TestDirectoryService_Generate_RewritesIndexWhenDirGoesEmpty(t *testing.T) {
 	}
 
 	// Delete the page so ephemeral/ is left with only the keepers/
-	// subdir. This is the exact scenario that triggered the production
+	// subdir. This is the exact scenario that triggered the original
 	// bug — a directory whose only remaining content is a subdirectory
 	// (itself containing only a generated index).
 	if err := os.Remove(page); err != nil {

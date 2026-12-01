@@ -567,14 +567,14 @@ func TestSyncStateDirIgnoresLogNoise(t *testing.T) {
 
 // TestSyncStateDirIgnoresShm: the WAL shared-memory file is a 3-byte stub
 // recreated on every crash. Its freshness proves the process is CRASHING, not
-// syncing — during the incident it was the one file constantly touched. Letting
+// syncing — in a crashloop it is the one file constantly touched. Letting
 // it count would turn a crashloop into a healthy-looking gauge.
 func TestSyncStateDirIgnoresShm(t *testing.T) {
 	vaultDir := t.TempDir()
 	writeFile(t, vaultDir, "note.md", time.Unix(1_700_000_000, 0))
 
 	syncDir := t.TempDir()
-	stale := time.Now().Add(-8 * 24 * time.Hour).Truncate(time.Second) // the 8-day outage
+	stale := time.Now().Add(-8 * 24 * time.Hour).Truncate(time.Second) // a long outage
 	fresh := time.Now().Truncate(time.Second)
 
 	writeFile(t, syncDir, "vault-abc123/state.db", stale)
@@ -629,16 +629,16 @@ func TestSyncStateFilesConfigurable(t *testing.T) {
 }
 
 // TestSyncStateNeverCreatedFiresStalenessQuery is the regression test for the
-// incident's actual shape, and the reason the sentinel exists.
+// failure's actual shape, and the reason the sentinel exists.
 //
-// The 2026-07 outage was an INIT-CONTAINER crashloop: `ob sync --continuous`
+// The failure is an INIT-CONTAINER crashloop: `ob sync --continuous`
 // never started, so the heartbeat file was never created — not "created then
 // went stale". If a configured-but-missing path reported by absence, then
 //
 //	(time() - wiki_sync_state_last_modified_timestamp_seconds) > threshold
 //
-// would evaluate over an empty vector and never fire, staying silent for the
-// full 8 days. Only a separately-written absent() rule would have caught it,
+// would evaluate over an empty vector and never fire, staying silent for as
+// long as the crashloop lasts. Only a separately-written absent() rule would catch it,
 // which makes "someone remembered the second rule" a single point of failure —
 // unacceptable in a metric whose entire purpose is to defeat silent inertness.
 //

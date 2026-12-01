@@ -1,20 +1,22 @@
-{{- if and .Values.auth.discovery.enabled (not .Values.auth.jwt.enabled) -}}
-{{- fail "auth.discovery.enabled requires auth.jwt.enabled — cannot advertise OAuth protection without enforcing it." -}}
+{{- /* Removed values: fail loudly rather than silently dropping config. */ -}}
+{{- with .Values.auth.discovery -}}
+{{- if .enabled -}}
+{{- fail "auth.discovery was removed: the chart no longer ships the OAuth discovery sidecar. Serve the RFC 9728 metadata at auth.jwt.resourceMetadataUrl yourself, then unset auth.discovery." -}}
 {{- end -}}
-{{- if and .Values.auth.discovery.enabled (not .Values.mcp.enabled) -}}
-{{- fail "auth.discovery.enabled requires mcp.enabled — discovery sidecar serves MCP OAuth metadata; enable mcp first." -}}
 {{- end -}}
-{{- if and .Values.auth.discovery.enabled (not .Values.ingress.enabled) -}}
-{{- fail "auth.discovery.enabled requires ingress.enabled — discovery endpoints need a public domain to serve from." -}}
+{{- with .Values.homepage -}}
+{{- if .enabled -}}
+{{- fail "homepage was removed: put dashboard annotations (e.g. gethomepage.dev/*) in ingress.annotations instead, then unset homepage." -}}
 {{- end -}}
-{{- if and .Values.auth.discovery.enabled (not .Values.auth.jwt.resourceMetadataUrl) -}}
-{{- fail "auth.discovery.enabled requires auth.jwt.resourceMetadataUrl — discovery sidecar requires it for RFC 9728 compliance." -}}
+{{- end -}}
+{{- if .Values.mcp.ingress.middleware -}}
+{{- fail "mcp.ingress.middleware was removed: set the controller annotation in mcp.ingress.annotations (and mcp.ingress.externalAuth=true if it enforces access control), then unset mcp.ingress.middleware." -}}
 {{- end -}}
 {{- if and .Values.mcp.ingress.enabled (not .Values.mcp.enabled) -}}
 {{- fail "mcp.ingress.enabled requires mcp.enabled — MCP ingress requires mcp.enabled." -}}
 {{- end -}}
-{{- if and .Values.mcp.ingress.enabled (not .Values.auth.jwt.enabled) (not .Values.mcp.ingress.middleware) -}}
-{{- fail "mcp.ingress.enabled without auth exposes full write access — set auth.jwt.enabled or mcp.ingress.middleware." -}}
+{{- if and .Values.mcp.ingress.enabled (not .Values.auth.jwt.enabled) (not .Values.mcp.ingress.externalAuth) -}}
+{{- fail "mcp.ingress.enabled without auth exposes full write access — set auth.jwt.enabled, or set mcp.ingress.externalAuth=true once mcp.ingress.annotations enforce access control at the ingress." -}}
 {{- end -}}
 {{- if and .Values.auth.jwt.enabled (not .Values.auth.jwt.allowedGroups) (not .Values.auth.jwt.allowAnyUser) -}}
 {{- fail "auth.jwt.enabled with empty auth.jwt.allowedGroups requires auth.jwt.allowAnyUser=true to explicitly opt in to granting any authenticated user full write access." -}}
@@ -26,7 +28,7 @@
 {{- fail "obsidianSync.standalone requires persistence.enabled=true and persistence.accessMode=ReadWriteMany — both Deployments must mount the same PVC." -}}
 {{- end -}}
 {{- if and (eq (include "my-wiki.syncHomeSeparate" .) "true") .Values.obsidianSync.homePersistence.enabled (eq .Values.obsidianSync.homePersistence.accessMode "ReadWriteMany") -}}
-{{- fail "obsidianSync.homePersistence.accessMode must not be ReadWriteMany. obsidian-headless keeps its SQLite sync state on this volume, and SQLite's WAL shared memory cannot be created on NFS — which every RWX backend is, including Longhorn RWX (an NFSv4 share-manager export). Use ReadWriteOnce." -}}
+{{- fail "obsidianSync.homePersistence.accessMode must not be ReadWriteMany. obsidian-headless keeps its SQLite sync state on this volume, and SQLite's WAL shared memory cannot be created on NFS — and most RWX backends are NFS-based. Use ReadWriteOnce." -}}
 {{- end -}}
 {{- if and (gt (int .Values.replicaCount) 1) (or (not .Values.persistence.enabled) (ne .Values.persistence.accessMode "ReadWriteMany")) -}}
 {{- fail "replicaCount > 1 requires persistence.enabled=true and persistence.accessMode=ReadWriteMany for shared volume access." -}}
@@ -39,6 +41,10 @@ metadata:
     app.kubernetes.io/name: wiki
     app.kubernetes.io/instance: {{ .Release.Name }}
     app.kubernetes.io/managed-by: {{ .Release.Service }}
+  {{- with .Values.deploymentAnnotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 spec:
   replicas: {{ .Values.replicaCount }}
   strategy:
@@ -60,11 +66,10 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
     spec:
+      {{- with .Values.podSecurityContext }}
       securityContext:
-        fsGroup: 100
-        {{- with .Values.podSecurityContext.fsGroupChangePolicy }}
-        fsGroupChangePolicy: {{ . }}
-        {{- end }}
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -80,21 +85,7 @@ spec:
             - |
               {{- regexReplaceAll "[ \t]+\n" (include "my-wiki.syncSetupScript" . | nindent 14) "\n" }}
           env:
-            - name: OBSIDIAN_EMAIL
-              valueFrom:
-                secretKeyRef:
-                  name: {{ .Values.obsidianSecretName | default (printf "%s-obsidian" .Release.Name) }}
-                  key: OBSIDIAN_EMAIL
-            - name: OBSIDIAN_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: {{ .Values.obsidianSecretName | default (printf "%s-obsidian" .Release.Name) }}
-                  key: OBSIDIAN_PASSWORD
-            - name: OBSIDIAN_E2E_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: {{ .Values.obsidianSecretName | default (printf "%s-obsidian" .Release.Name) }}
-                  key: OBSIDIAN_E2E_PASSWORD
+            {{- include "my-wiki.obsidianSecretEnv" . | nindent 12 }}
           securityContext:
             allowPrivilegeEscalation: false
             runAsNonRoot: true
@@ -244,6 +235,13 @@ spec:
             - name: WIKI_ROOT_DESCRIPTION
               value: {{ .Values.indexing.rootDescription | quote }}
             {{- end }}
+            {{- with .Values.wikiServer.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with .Values.wikiServer.envFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           ports:
             - name: http
               containerPort: 8080
@@ -282,44 +280,6 @@ spec:
           resources:
             {{- toYaml .Values.resources.wikiServer | nindent 12 }}
 
-        {{- if .Values.auth.discovery.enabled }}
-        - name: oauth-metadata
-          image: nginxinc/nginx-unprivileged:1.27-alpine
-          ports:
-            - name: oauth
-              containerPort: 8090
-              protocol: TCP
-          securityContext:
-            runAsNonRoot: true
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-          volumeMounts:
-            - name: oauth-metadata-conf
-              mountPath: /etc/nginx/conf.d
-            - name: oauth-metadata-json
-              mountPath: /etc/nginx/metadata
-            - name: nginx-tmp
-              mountPath: /tmp
-            - name: nginx-cache
-              mountPath: /var/cache/nginx
-            - name: nginx-run
-              mountPath: /var/run
-          livenessProbe:
-            httpGet:
-              path: /health
-              port: 8090
-            initialDelaySeconds: 2
-            periodSeconds: 10
-          readinessProbe:
-            httpGet:
-              path: /health
-              port: 8090
-            initialDelaySeconds: 2
-            periodSeconds: 5
-          resources:
-            {{- toYaml .Values.auth.discovery.resources | nindent 12 }}
-        {{- end }}
-
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
@@ -352,26 +312,4 @@ spec:
         - name: webhooks-config
           configMap:
             name: {{ .Release.Name }}-webhooks
-        {{- end }}
-        {{- if .Values.auth.discovery.enabled }}
-        - name: oauth-metadata-conf
-          configMap:
-            name: {{ .Release.Name }}-oauth-metadata
-            items:
-              - key: nginx.conf
-                path: default.conf
-        - name: oauth-metadata-json
-          configMap:
-            name: {{ .Release.Name }}-oauth-metadata
-            items:
-              - key: resource-server.json
-                path: resource-server.json
-              - key: authorization-server.json
-                path: authorization-server.json
-        - name: nginx-tmp
-          emptyDir: {}
-        - name: nginx-cache
-          emptyDir: {}
-        - name: nginx-run
-          emptyDir: {}
         {{- end }}

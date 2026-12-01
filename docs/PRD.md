@@ -1,8 +1,8 @@
 # my-wiki — PRD
 
-> **Status:** draft v1 · 2026-08-22 · owner: justin
-> **Repo:** [`jedwards1230/my-wiki`](https://github.com/jedwards1230/my-wiki) · **Live:** <https://wiki.lilbro.cloud> · **Shipped:** `v0.12.3` (2026-08-04)
-> **Scope:** the engine. Vault *content* — page conventions, the taxonomy, the migration backlog — is governed by [`meta/schema.md`](https://wiki.lilbro.cloud/meta/schema) on the wiki itself and is explicitly out of scope here.
+> **Status:** draft v1 · 2026-08-22 · owner: maintainers
+> **Repo:** [`jedwards1230/my-wiki`](https://github.com/jedwards1230/my-wiki) · **Shipped:** `v0.12.3` (2026-08-04)
+> **Scope:** the engine. Vault *content* — page conventions, the taxonomy, the migration backlog — is governed by `meta/schema.md` in each vault itself and is explicitly out of scope here.
 
 ## 1. What it is
 
@@ -11,9 +11,9 @@ coordinated interfaces: an MCP server for AI agents, a REST API, and a rendered 
 no content. The vault is the source of truth on disk; the server renders, indexes, lints, and
 serves it, and every write it accepts lands back as markdown in that same directory.
 
-The distinction is load-bearing. **This repo is the engine.** The homelab instance's vault —
-536 pages at wiki.lilbro.cloud, of which 477 are authored and 59 are generated `index.md` files —
-is a separate Obsidian vault replicated in by Obsidian Sync. Pointing `--vault` at any other
+The distinction is load-bearing. **This repo is the engine.** A deployment's vault — typically a
+few hundred authored pages plus generated `index.md` files — is a separate Obsidian vault
+replicated in by Obsidian Sync. Pointing `--vault` at any other
 Obsidian vault must work with zero migration and zero setup, because the server keeps no state a
 vault couldn't reconstruct.
 
@@ -48,8 +48,8 @@ writing is as cheap and as safe as reading.
 
 ### AI agents (primary)
 
-Reached over MCP — federated into ContextForge as the `wiki` upstream (hence the `wiki-*` tool names
-agents see; the server registers them under bare names, see §7) — or over REST, or by fetching
+Reached over MCP — directly, or federated behind an MCP gateway that may prefix the tool names
+(e.g. `wiki-*`; the server registers them under bare names, see §7) — or over REST, or by fetching
 `/path.md`.
 
 | Journey | Path |
@@ -68,7 +68,7 @@ with files needs no new mental model.
 
 ### Humans (first-class, second priority)
 
-Browse `wiki.lilbro.cloud` — an htmx + Alpine site with an explorer sidebar, backlinks rail, link
+Browse the rendered site — htmx + Alpine with an explorer sidebar, backlinks rail, link
 popovers, a canvas graph view, tag pages, full-text search, dark mode, KaTeX, Mermaid, and syntax
 highlighting. Curate sources and direct analysis; the agents do the writing. Edit natively in
 Obsidian on any device — those edits sync in and appear within seconds. Read `/path.md` when you
@@ -119,12 +119,12 @@ surface wins."*
 | `/path` vs `/path.md` vs `/raw/path` | Three deliberate representations | `/path` = rendered HTML for humans; `/path.md` = verbatim vault bytes, the token-efficient **primary agent read path**; `/raw/path` = native sources (PDFs, images, `.canvas`) with directory browsing. |
 | Raw markdown | Compiled as first-class pages | `raw/*.md` gets rendered, searched, indexed, and graphed with a "Source" badge; verbatim bytes remain at `/path.md` or `?raw=1`. Non-markdown assets stay a pure source tier. |
 | Search model | Two pluggable engines — in-memory TF-IDF `index` (default) + `substring` fallback; `all` runs both | Index is fast and never touches disk at query time; substring always works and is the fallback if an index build fails. |
-| Sync | Obsidian Sync via `obsidian-headless`, not git | E2E encryption means family content is private *even from the server*; offline-first mobile; no merge conflicts. Cost: a subscription and a Node sidecar. |
+| Sync | Obsidian Sync via `obsidian-headless`, not git | E2E encryption means vault content is private *even from the server*; offline-first mobile; no merge conflicts. Cost: a subscription and a Node sidecar. |
 | Auth | OIDC bearer JWT only, **fails closed** | The network entry points refuse to start without an issuer unless `WIKI_AUTH_DISABLED` is explicitly set. No API keys, no password store. |
 | Vault schema | Lives *in* the vault (`meta/schema.md`), exposed as MCP resource `wiki://schema` | The operating manual is content, co-evolved by humans and agents; only its mechanically-checkable subset is compiled into lint. |
 | Schema vs lint authority | **The schema is authoritative.** A mechanical check it advertises must exist; a lint rule with no schema clause is a bug | It ships as an MCP resource. An agent that trusts it and finds it wrong stops trusting all of it. |
 | Write concurrency | **Optimistic concurrency, opt-in** — `read` returns a version token, `write`/PUT accept `If-Match`, mismatch is 409 — plus **atomic temp-file-and-rename** on every write | Detection and durability are different problems: rename fixes torn files, `If-Match` fixes lost updates. Opt-in means an agent that omits the token keeps today's behavior. |
-| Sync backend | **Pluggable: `sync.backend: obsidian \| git \| none`**, surfaced to the server as `WIKI_SYNC_BACKEND` | Obsidian Sync is the homelab's choice, not the product's. `none` makes the chart installable by anyone; `git` serves deployments that already have a repo. Each backend owes its own durability answer (§8). |
+| Sync backend | **Pluggable: `sync.backend: obsidian \| git \| none`**, surfaced to the server as `WIKI_SYNC_BACKEND` | Obsidian Sync is one deployment's choice, not the product's. `none` makes the chart installable by anyone; `git` serves deployments that already have a repo. Each backend owes its own durability answer (§8). |
 | Version history | **Optional `GitTracker`, constructed when `.git` exists**; tools named `history` / `diff` / `revert`. Its *write* leg arms only when `WIKI_SYNC_BACKEND != git` | Git on disk is still markdown on a filesystem, so "no database" survives. It gives agents an undo, which is what makes aggressive agent writes safe to encourage. Bare names, per the tool-naming convention. `.git` presence alone can't gate it — under the `git` backend `.git` always exists (§7). |
 | Multi-vault ("Spaces") | Declared direction; **no epic, nothing built** until a second vault exists. The only standing cost is a design constraint: pass the vault as a parameter, never a process global | Keeping the option open is nearly free; building for a tenant that does not exist is not. |
 | `.obsidian/` | Excluded and denied on every surface | Editor state is not content. Denial returns 404, not 403, so the API doesn't confirm existence. |
@@ -133,8 +133,8 @@ surface wins."*
 
 ### 6.1 MCP tools
 
-Registered under **bare names** in `internal/mcpserver/server.go`. The `wiki-*` names agents see in
-the homelab come from ContextForge's federation prefix, not from this server. Every failure is an
+Registered under **bare names** in `internal/mcpserver/server.go`. Prefixed names such as `wiki-*` that
+agents may see come from a federating gateway, not from this server. Every failure is an
 `IsError` text result, not a JSON-RPC error. `search` is registered only when a search service is wired.
 
 | Tool | Intent | Parameters | Semantics |
@@ -207,14 +207,14 @@ instance.
 | `/api/*` | REST (§6.2) |
 | `/_/static/*` | Embedded CSS/JS/fonts/vendor bundle, pinned by sha256 in `MANIFEST.txt` |
 | `/healthz`, `/readyz`, `/metrics` | Liveness; readiness (503 until first render completes); Prometheus. All three bypass the readiness gate — **and so does all of `/api/*`**, so the entire REST surface answers before the first render finishes. Only the rendered-HTML routes are gated. |
-| `/mcp` | **Separate port**, never on the main mux. `--mcp-port` defaults to **0 (off)** in `serve`; `serve mcp http` listens on 8081. Production passes `--mcp-port=8081` explicitly. Stateless: `POST` only; `GET`/`DELETE` return 405. |
+| `/mcp` | **Separate port**, never on the main mux. `--mcp-port` defaults to **0 (off)** in `serve`; `serve mcp http` listens on 8081. The Helm chart passes `--mcp-port=8081` explicitly. Stateless: `POST` only; `GET`/`DELETE` return 405. |
 
 ### 6.4 Server modes
 
 | Mode | HTTP+REST | MCP | Renderer | Search | Watcher | Webhooks | Auth | Metrics |
 |---|---|---|---|---|---|---|---|---|
 | `serve` | yes | — | yes | index + substring | yes | yes | yes | yes |
-| `serve --mcp-port=N` **(prod)** | yes | streamable HTTP | yes | index + substring | yes | yes | yes | yes |
+| `serve --mcp-port=N` **(Helm chart)** | yes | streamable HTTP | yes | index + substring | yes | yes | yes | yes |
 | `serve mcp http` | — | streamable HTTP | — | substring only | yes | yes | yes | — |
 | `serve mcp stdio` **(laptop)** | — | stdio | — | substring only | — | — | never | — |
 
@@ -315,13 +315,13 @@ raw documents per question. That makes search the most load-bearing surface in t
 That line is the point: the engine's job is to be fast, exact, and always-fresh over markdown on
 disk. Anything that has to be trained, embedded, or persisted is somebody else's tier.
 
-**Authentication.** The ideal end state runs **authenticated**, not unauthenticated behind a LAN
-middleware. Two rows in §10 already presuppose it — provenance from JWT claims
+**Authentication.** The ideal end state runs **authenticated**, with network position as defense
+in depth rather than the only control. Two rows in §10 already presuppose it — provenance from JWT claims
 (`jedwards1230/my-wiki#198`) is meaningless without a subject, and per-agent identity has no other
 source — so the position should be stated rather than inferred. End state: OIDC on, `WIKI_AUTH_READS=true`
 so reads are gated too, and each agent issued its own client credentials so subjects are distinct.
-Network position becomes defense in depth. `WIKI_AUTH_DISABLED` stays as the explicit, noisy escape
-hatch it already is; today's production value of `true` is a deployment debt (§10), not the design.
+`WIKI_AUTH_DISABLED` stays as the explicit, noisy escape hatch it already is — an operator's
+choice, not the design.
 
 **Write volume.** A product whose thesis is a fleet of agents writing concurrently currently has no
 quota, no backpressure, and no rate limit — the only bound anywhere is the 10 MB per-request body
@@ -434,8 +434,8 @@ three backends is a shippable configuration. The chart's two jobs are narrower a
 render `WIKI_SYNC_BACKEND` from `sync.backend` so drift between them is unrepresentable, and carry
 one `fail` for the genuinely unshippable *values* combination — an operator explicitly setting
 `sync.git.autoCommit: true` alongside `sync.backend: git`, i.e. asking in values for the pairing the
-runtime refuses. That is a values combination, which is what the chart's existing guard-rails (§8)
-are for — the chart already carries fifteen of them (§8). Everything else about this exclusion
+runtime refuses. That is a values combination, which is what the chart's existing `fail` guard-rails
+(§8) are for. Everything else about this exclusion
 lives in Go.
 
 Two caveats this creates, both accepted. A `git-sync` sidecar commonly clones shallow and resets a
@@ -453,11 +453,30 @@ sharing a token is indistinguishable, and activity entries carry no author field
 
 ## 8. Deployment & operations
 
-Two Deployments in `web-services`, delivered by ArgoCD (auto-sync, prune, self-heal) through the
-Helmfile CMP; chart `oci://ghcr.io/jedwards1230/charts/my-wiki`, image `ghcr.io/jedwards1230/my-wiki`.
+The Helm chart (`oci://ghcr.io/jedwards1230/charts/my-wiki`, image `ghcr.io/jedwards1230/my-wiki`)
+is the supported way to run the long-lived shape; the README has a minimal install and
+`deploy/helm/my-wiki/values.yaml` documents every value. Everything deployment-specific — ingress
+controller, TLS, storage classes, secrets handling, auth posture, monitoring — is a value or an
+annotation the operator supplies; the chart ships no environment-specific defaults.
 
-- **`wiki`** — one replica of `wiki-server serve --mcp-port=8081`. Non-root uid 1001, all caps
-  dropped, `readOnlyRootFilesystem: true`. Liveness `/healthz`, readiness `/readyz`.
+- **`wiki`** — `wiki-server serve --mcp-port=8081`. Non-root uid 1001, all caps dropped,
+  `readOnlyRootFilesystem: true`. Liveness `/healthz`, readiness `/readyz`.
+- **obsidian-headless** — `ob sync --continuous`, with a `setup-sync` init container that logs in and
+  pulls the vault; a sidecar in the server pod by default, its own `wiki-sync` Deployment with
+  `obsidianSync.standalone`. Probes are plain filesystem checks on the sync **lock** age (readiness
+  180 s, liveness 300 s) and deliberately never invoke `ob`; the readiness window stays below
+  liveness so a pod goes NotReady before a restart fires. obsidian-headless SIGBUSes on arm64 during
+  sync reconnect, so pin it to amd64 nodes.
+
+**Storage.** The vault lives on one data volume mounted at `/data`. When that volume is RWX —
+required for standalone sync or more than one replica — the sync process's SQLite state moves to a
+separate RWO volume (`obsidianSync.homePersistence`), because SQLite WAL shared memory cannot be
+created on NFS and most RWX backends are NFS-based. A node-local default StorageClass pins the sync
+pod to one node, so name a replicated class where one exists. The chart encodes the broken
+combinations as `fail` preconditions (auth coherence, MCP ingress exposure, the standalone-sync RWX
+requirement, the `homePersistence` must-not-be-RWX rule, the multi-replica RWX rule, webhook
+config, and the MCP NetworkPolicy) so they can't be shipped.
+
 **Sync is a pluggable backend** (`sync.backend`), not a fixed dependency. `obsidian` runs
 obsidian-headless as today; `git` runs a `git-sync` sidecar against a remote; `none` omits the sync
 workload entirely and treats the vault as a volume somebody else fills.
@@ -474,26 +493,9 @@ made the earlier version of this section incoherent.
 `none` is what makes the chart installable by anyone without an Obsidian subscription, and it also
 lets those images drop the amd64 pin.
 
-- **`wiki-sync`** (`sync.backend: obsidian`) — `obsidian-headless` running `ob sync --continuous`, with a `setup-sync` init
-  container that logs in and pulls the vault. Probes are plain filesystem checks on the sync **lock**
-  age (readiness 180 s, liveness 300 s) and deliberately never invoke `ob`; the readiness window
-  stays below liveness so a pod goes NotReady before a restart fires. Both pinned to `amd64` —
-  obsidian-headless SIGBUSes on arm64 during sync reconnect.
-
-**Storage.** The vault is a 5 Gi **RWX PVC on `nfs-dynamic`**, shared by both pods at `/data`. The
-sync process's SQLite state lives on a *separate* 2 Gi **RWO Longhorn** volume, because SQLite WAL
-shared memory cannot be created on NFS — and RWX always means NFS, Longhorn RWX included. That
-split, and the requirement to set `storageClass` explicitly rather than inherit the cluster's
-`local-path` default, are the direct output of an 8-day silent outage (`SQLITE_IOERR_SHMSIZE`, 1611
-restarts). The Helm chart encodes **fifteen** `fail` preconditions so those configurations can't be
-shipped again — eleven in `deployment.yaml` (auth/discovery coherence, MCP ingress exposure, the
-standalone-sync RWX requirement, the `homePersistence` must-not-be-RWX rule, and the multi-replica
-RWX rule), one in `networkpolicy.yaml`, and three in `webhooks-configmap.yaml`. Counted chart-wide;
-the deployment-only figure is eleven.
-
-**Backups and durability.** Today, none specific to this service: the vault's real durability comes
-from Obsidian Sync holding an E2E-encrypted replica plus every synced device's local copy, so the
-PVC is a cache of that. No Velero annotations are set.
+**Backups and durability.** Today, under Obsidian Sync, the vault's real durability comes from the
+E2E-encrypted Obsidian replica plus every synced device's local copy, so the PVC is a cache of that.
+The chart sets no backup annotations.
 
 **That argument is load-bearing on one backend, and making all three shippable breaks it.** It has
 to be re-answered per backend, and the end state does:
@@ -510,28 +512,23 @@ differently. Shipping a backend without answering it is shipping a data-loss def
 
 **Excluded folders are a deployment choice, not a product decision.** The chart's
 `obsidian.excludedFolders` defaults to **empty**, and its own comment recommends keeping private
-content in a separate unsynced vault rather than a folder inside this one. The homelab instance
-sets `excludedFolders: "private"` so that folder stays personal-device-only; that is one operator's
-content policy, and the engine has no `private/` concept anywhere in its source. Everything the
-vault does contain is LAN-visible and agent-visible by design. (Contrast `.obsidian/`, which *is*
-engine behavior — denied at the service layer and excluded from the watcher by default, §5.)
+content in a separate unsynced vault rather than a folder inside this one. Whatever an operator
+excludes is their content policy; the engine has no `private/` concept anywhere in its source.
+Everything the vault does contain is visible to every reader and agent the deployment admits, by
+design. (Contrast `.obsidian/`, which *is* engine behavior — denied at the service layer and
+excluded from the watcher by default, §5.)
 
-**Access.** `wiki.lilbro.cloud` over Traefik with a LAN-only middleware and a Let's Encrypt cert.
-The MCP port is ClusterIP-only (no ingress, no NetworkPolicy) and reached via ContextForge at
-`http://wiki.web-services:8081/mcp`. **App-level auth is off in production today**
-(`WIKI_AUTH_DISABLED=true`); network position is the only control. Secrets (`wiki-obsidian`,
-`wiki-webhooks`) come from 1Password via `OnePasswordItem`.
-
-**Observability.** ServiceMonitor scrapes `/metrics` every 30 s. Logs are `slog` JSON to stdout →
-Alloy → Loki. A chart-generated PrometheusRule covers webhook failure rate, drops, and queue depth;
-a Grafana ConfigMap carries `WikiSyncHeartbeatStale` (>1 h against a ~200–300 s steady state) and its
-mandatory `absent()` companion.
+**Access, secrets, observability.** The site Ingress and an optional separate `/mcp` Ingress are
+off by default; the MCP port can instead stay ClusterIP-only behind a gateway, optionally fenced by
+the chart's NetworkPolicy. Secrets are plain Kubernetes Secrets referenced by name — the chart
+creates none. `metrics.enabled` adds a ServiceMonitor for `/metrics`; logs are `slog` JSON on
+stdout; `webhooks.alerts.enabled` adds a PrometheusRule for webhook failure rate, drops, and queue
+depth. Sync-staleness alerting is left to the operator — `docs/METRICS.md` describes the signals
+and the mandatory `absent()` companion.
 
 **Upgrade path.** Every push to `main` releases: CI (race tests, vet, golangci-lint, `go mod tidy`
 check) → multi-arch image + Helm chart to GHCR → GitHub Release with AI-generated notes. Semver from
-PR labels, defaulting to patch. The image tag is auto-bumped into the homelab helmfile; the **chart
-version is not tracked**, which is why the deployment currently runs chart `0.11.25` against image
-`0.12.3`.
+PR labels, defaulting to patch; dev-only diffs and `semver:none` skip the release.
 
 ## 9. Quality bar
 
@@ -577,14 +574,14 @@ Criteria 5 and 6 are not met today.
 | Lint — advertised vs real surface | The `lint` tool description promises no tier the product doesn't ship | not started | `jedwards1230/my-wiki#200` |
 | Freshness alerting | Dead-man's switch on vault + sync | shipped | — |
 | Webhook dispatch | Signed, debounced, circuit-broken | shipped | — |
-| OIDC auth | Fails closed, group-gated, RFC 9728 | shipped but **not enabled in prod** | deployment task, not engine |
+| OIDC auth | Fails closed, group-gated, RFC 9728 | shipped | — |
 | Multi-agent write safety | Opt-in `If-Match` + 409, atomic temp-file-and-rename | **not started** | `jedwards1230/my-wiki#194` |
 | Change provenance | Author/agent on every activity entry, from JWT claims | not started | `jedwards1230/my-wiki#198` |
 | Sync backend abstraction | `sync.backend: obsidian \| git \| none`, all three shippable, each with a stated durability answer (§8) | not started | unfiled |
 | Version history | Optional `GitTracker` + `history`/`diff`/`revert`, write leg gated by `WIKI_SYNC_BACKEND` (§7) | not started | unfiled |
 | Backup posture per backend | Velero on the vault PVC by default under `none`; a stated push/read-mostly answer under `git` | not started | unfiled |
 | Search quality | Stemming, stopwords, phrase queries, and a merged re-ranked `engine=all`. Embedding search stays **out** (§6.8) | not started | unfiled |
-| Authenticated by default | OIDC on, `WIKI_AUTH_READS=true`, per-agent subjects — LAN position becomes defense in depth, not the only control | not started | unfiled |
+| Authenticated by default | OIDC on, `WIKI_AUTH_READS=true`, per-agent subjects — network position becomes defense in depth, not the only control | not started | unfiled |
 | Write-volume control | Per-subject token bucket on mutating routes; rebuild coalescing under write storms | not started | unfiled |
 | Page/folder conflict auto-relocation | `foo.md` → `foo/index.md` on demand, instead of an agent-side workaround | not started | unfiled |
 | Directory-level wikilinks | `[[research/neuroscience]]` resolves to the directory index | not started | unfiled (SCHEMA-004 in the audits) |
@@ -592,7 +589,7 @@ Criteria 5 and 6 are not met today.
 | Renderer golden tests | Per-template regression coverage | not started | `jedwards1230/my-wiki#76` |
 | Backlink snippets | Context excerpt per backlink | not started | `jedwards1230/my-wiki#77` |
 | Webfont CDN fallback | Vendor script degrades instead of failing | not started | `jedwards1230/my-wiki#78` |
-| Init-sync failure diagnosability | Permanent vs transient distinguishable *and observable* | partial | `jedwards1230/my-wiki#185`, `jedwards1230/homelab-k8s#1089` |
+| Init-sync failure diagnosability | Permanent vs transient distinguishable *and observable* | partial | `jedwards1230/my-wiki#185` |
 | OTLP traces | API/MCP spans to Tempo | not started | unfiled |
 | Spaces (multi-vault) | Vaults per OIDC group | direction only, deliberately unbuilt (§5) | none by design |
 
@@ -602,10 +599,9 @@ Criteria 5 and 6 are not met today.
   the gap is real today and scales worst with agent count. Even afterwards, a race between the
   server and the sync process is resolved by whoever wrote last — the server does not own that
   file's lifecycle, and no `If-Match` can change that.
-- **Full re-render on every change.** No incremental invalidation; the production vault rebuilds
-  all **536** rendered pages every 2 s debounce window. (536 is the figure that matters here —
-  everything the server renders, including the 59 generated `index.md` pages; the 477 in §1 counts
-  authored pages only.) Fine now, linear in vault size, and it gets worse in exactly the direction
+- **Full re-render on every change.** No incremental invalidation; every 2 s debounce window
+  rebuilds every rendered page, generated `index.md` pages included. Fine at a few hundred pages,
+  linear in vault size, and it gets worse in exactly the direction
   this product is heading.
 - **The single-vault assumption is everywhere.** Deepening it makes Spaces more expensive later.
 - **Statelessness stops at the sync dependency.** obsidian-headless needs a SQLite DB on RWO block
@@ -619,10 +615,9 @@ Criteria 5 and 6 are not met today.
 - **A fresh sync heartbeat proves liveness, not success.** The "heartbeat fresh + vault mtime stale"
   signature degrades toward useless as agent write traffic rises — precisely the direction this
   product is heading.
-- **Prod runs unauthenticated behind a LAN-only middleware.** Anything on the LAN can write to the
-  wiki; anything in the cluster can reach the MCP port (no NetworkPolicy). This is deployment debt,
-  not the design: the end state runs authenticated (§6.8), and per-agent provenance (`#198`) cannot
-  work until it does.
+- **Unauthenticated deployments trust the network.** With `WIKI_AUTH_DISABLED=true`, anything that
+  can reach the HTTP or MCP port can write to the wiki. The end state runs authenticated (§6.8), and
+  per-agent provenance (`#198`) cannot work until it does.
 - **No write-volume control of any kind** (§6.8) — no quota, no rate limit, no backpressure — for a
   product whose stated thesis is a fleet of agents writing concurrently.
 - **Metrics are unauthenticated** on the same port as the site.
@@ -635,9 +630,8 @@ Criteria 5 and 6 are not met today.
   (§6.8), and `engine=all` concatenates results
   from both engines without merging, deduping, or re-ranking.
 - **The `orphans` check is structurally defeated** (`#193`): it harvests link targets from every
-  page including the auto-generated `index.md` files, which link everything, so it reports 0 on a
-  536-page vault and always will. Verified live: `GET /api/lint?check=orphans` returns
-  `{"total":0,"errors":0}`. `size` has the inverse problem — it flags `raw/clippings/`
+  page including the auto-generated `index.md` files, which link everything, so `GET /api/lint?check=orphans`
+  returns `{"total":0,"errors":0}` on any vault and always will. `size` has the inverse problem — it flags `raw/clippings/`
   verbatim transcripts, which are supposed to be long, drowning the real splitting candidates.
 - **Enabling `sync.backend: git` costs the vault its `revert`** (§7). Two writers to one `.git` is
   not a configuration to tune, so the chart refuses it; deployments that want page-level undo

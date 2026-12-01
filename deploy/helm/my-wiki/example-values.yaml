@@ -1,0 +1,89 @@
+# Example values exercising most optional template paths. Not used by default;
+# render with: helm template wiki deploy/helm/my-wiki -f deploy/helm/my-wiki/example-values.yaml
+baseURL: https://wiki.example.com
+instanceName: example-wiki
+
+auth:
+  jwt:
+    enabled: true
+    issuer: https://sso.example.com/realms/example
+    audience: my-wiki
+    allowedGroups: [wiki-editors]
+    resourceMetadataUrl: https://wiki.example.com/.well-known/oauth-protected-resource
+
+obsidianSecretName: wiki-obsidian
+
+obsidianSync:
+  standalone: true
+  homePersistence:
+    storageClass: fast-rwo
+
+persistence:
+  storageClass: shared-rwx
+  accessMode: ReadWriteMany
+
+ingress:
+  enabled: true
+  className: nginx
+  host: wiki.example.com
+  annotations:
+    cert-manager.io/cluster-issuer: example-issuer
+  tls:
+    secretName: wiki-tls
+
+mcp:
+  enabled: true
+  ingress:
+    enabled: true
+    annotations:
+      nginx.ingress.kubernetes.io/whitelist-source-range: 192.0.2.0/24
+  networkPolicy:
+    enabled: true
+    allowedNamespaces: [mcp-gateway]
+
+wikiServer:
+  extraEnv:
+    - name: GOMEMLIMIT
+      value: "1740MiB"
+  envFrom:
+    - configMapRef:
+        name: wiki-extra-env
+
+deploymentAnnotations:
+  example.com/owner: docs-team
+
+metrics:
+  enabled: true
+
+webhooks:
+  enabled: true
+  wiki:
+    baseURL: http://wiki.default.svc
+    mcpURL: http://wiki.default.svc:8081/mcp
+  consumers:
+    - name: automation
+      url: https://automation.example.com/webhook/inbox
+      events: [inbox.changed]
+      pathFilters:
+        include: ["inbox/"]
+      secretEnvKey: WIKI_WEBHOOK_AUTOMATION_SECRET
+  secrets:
+    existingSecretName: wiki-webhooks
+  alerts:
+    enabled: true
+
+extraManifests:
+  # String entries go through `tpl`; map entries are rendered verbatim.
+  - |
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: {{ .Release.Name }}-extra-env
+    data:
+      EXAMPLE: "true"
+  - apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: wiki-static-extra
+    data:
+      NOTE: "literal {{ braces }} survive in map entries"

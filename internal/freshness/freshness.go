@@ -59,16 +59,16 @@ const DefaultInterval = 5 * time.Minute
 //   - sync.log — obsidian-headless tees every log line here, INCLUDING the
 //     errors it catches and swallows on each failed poll. A wedged, error-
 //     looping sync keeps this file perpetually fresh, so a gauge derived from
-//     it stays fresh through exactly the outage it is supposed to catch. (The
-//     production incident left a 113MB sync.log against a 22MB vault.) Log
+//     it stays fresh through exactly the outage it is supposed to catch. (A 113MB
+//     sync.log against a 22MB vault has been observed.) Log
 //     rotation that truncates in place bumps its mtime too.
 //   - state.db-shm — the WAL shared-memory file is a 3-byte stub recreated on
 //     every crash. Its freshness proves the process is CRASHING, not syncing;
-//     during the incident it was the one file being touched constantly.
+//     in a crashloop it is the one file being touched constantly.
 //
 // state.db (checkpoints) and state.db-wal (sync writes) both move only when
-// real sync work happens. During the incident the WAL sat dirty and never
-// checkpointed — i.e. correctly frozen, which is the signal we want.
+// real sync work happens. In a crashloop the WAL sits dirty and never
+// checkpoints — i.e. correctly frozen, which is the signal we want.
 var DefaultSyncStateFiles = []string{"state.db", "state.db-wal"}
 
 // Metric descriptors. Package-level so Describe and Collect cannot disagree.
@@ -103,7 +103,7 @@ var (
 	)
 	syncStateLastModifiedDesc = prometheus.NewDesc(
 		"wiki_sync_state_last_modified_timestamp_seconds",
-		"Unix timestamp of the newest mtime at the configured sync-state path (WIKI_SYNC_STATE_PATH) — a heartbeat file the sync process touches every tick, or a directory of sync state DB files. A sync process that touches it on every tick keeps this fresh even when the vault is quiet, which is what separates 'sync alive, vault quiet' from 'sync dead'. Only registered when the path is configured. Reports 0 while the path does not exist: a sync that never started (the 2026-07 outage was an init-container crashloop, so the heartbeat was never created) must make the staleness query FIRE, not evaluate over an empty vector and stay silent.",
+		"Unix timestamp of the newest mtime at the configured sync-state path (WIKI_SYNC_STATE_PATH) — a heartbeat file the sync process touches every tick, or a directory of sync state DB files. A sync process that touches it on every tick keeps this fresh even when the vault is quiet, which is what separates 'sync alive, vault quiet' from 'sync dead'. Only registered when the path is configured. Reports 0 while the path does not exist: a sync that never started (e.g. an init-container crashloop, where the heartbeat is never created) must make the staleness query FIRE, not evaluate over an empty vector and stay silent.",
 		nil, nil,
 	)
 	syncStateErrorsDesc = prometheus.NewDesc(
@@ -390,14 +390,14 @@ func (o *Observer) Collect(ch chan<- prometheus.Metric) {
 	// a heartbeat belongs at this path and it is not there, so "infinitely
 	// stale" is true, not a false alarm.
 	//
-	// It matters because of the incident's actual shape. That outage was an
-	// init-container crashloop: `ob sync --continuous` never started, so the
-	// heartbeat was never created. Reporting by absence would leave
+	// It matters because of the failure's actual shape: an init-container
+	// crashloop, where `ob sync --continuous` never starts, so the heartbeat is
+	// never created. Reporting by absence would leave
 	//
 	//	(time() - wiki_sync_state_last_modified_timestamp_seconds) > N
 	//
-	// evaluating over an empty vector — silent for the entire 8 days. Only an
-	// absent() rule would have caught it, making "someone remembered to write
+	// evaluating over an empty vector — silent for as long as the crashloop
+	// lasts. Only an absent() rule would catch it, making "someone remembered to write
 	// the second rule" a single point of failure. The sentinel makes the
 	// PRIMARY query fire, so this degrades toward alerting rather than silence.
 	//

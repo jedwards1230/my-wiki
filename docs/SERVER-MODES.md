@@ -5,9 +5,9 @@ One binary, four runtime surfaces. They share the same vault, services, and MCP 
 | # | Invocation | Use case |
 |---|------------|----------|
 | 1 | `wiki-server serve` | HTTP, no MCP. Browser-only. |
-| 2 | `wiki-server serve --mcp-port=N` | HTTP + MCP-over-HTTP in one process. **Home K8s prod.** |
+| 2 | `wiki-server serve --mcp-port=N` | HTTP + MCP-over-HTTP in one process. **Long-lived (K8s) deployment.** |
 | 3 | `wiki-server serve mcp http` | Standalone MCP-over-HTTP (no REST). |
-| 4 | `wiki-server serve mcp stdio` | Per-session MCP-over-stdio. **Work laptop.** |
+| 4 | `wiki-server serve mcp stdio` | Per-session MCP-over-stdio. **On-demand (laptop).** |
 
 `serve mcp` (no transport) is a deprecated alias — prints a deprecation message and shows help.
 
@@ -21,7 +21,7 @@ One binary, four runtime surfaces. They share the same vault, services, and MCP 
 | MCP transport | ❌ | streamable-http | streamable-http | stdio |
 | MCP tools (read/write/lint/...) | ❌ | ✅ | ✅ | ✅ |
 | `whoami` `instance_name` field | n/a | ✅ | ✅ | ✅ |
-| OIDC auth (Authentik) | ✅ | ✅ | ✅ | ❌ |
+| OIDC auth | ✅ | ✅ | ✅ | ❌ |
 | Webhook dispatch | ✅ | ✅ | ✅ | ❌ |
 | Filesystem watcher (fsnotify) | ✅ | ✅ | ✅ | ❌ |
 | Inbox poll (mtime fallback) | ✅ | ✅ | ✅ | ❌ |
@@ -76,8 +76,8 @@ In go-sdk v1.7.0 both `initialize` and the new `server/discover` build their cap
 
 ## When to pick which
 
-- **(2)** — Home K8s production. Helm invokes `serve --mcp-port=8081`; one pod serves website, REST, and MCP.
-- **(4)** — Work laptop. Register in `.mcp.json` (below). Optional: `wiki-server launchd install` for a daily `lint`.
+- **(2)** — Long-lived (K8s) deployment. The Helm chart invokes `serve --mcp-port=8081`; one pod serves website, REST, and MCP.
+- **(4)** — On-demand (laptop). Register in `.mcp.json` (below). Optional: `wiki-server launchd install` for a daily `lint`.
 - **(3)** — MCP-only, no browser. For MCP access without exposing the site, or testing the MCP layer. Substring search only (no TF-IDF).
 - **(1)** — Browser-only (default `serve` without `--mcp-port`). Read-only human consumption, no agent surface.
 
