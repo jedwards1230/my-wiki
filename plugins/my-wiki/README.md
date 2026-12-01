@@ -17,6 +17,10 @@ without this repo, machine or tool), **durable** (outlives the current task) and
 one-line suggestion on the next turn, and Claude offers it to you. Most sessions
 never see a suggestion.
 
+The hook does not read `meta/schema` at run time: the three tests are copied by
+hand into the evaluator prompt (`EVAL_PROMPT` in `hooks/wiki-capture.py`). When
+the schema's Inclusion Criteria change, update that prompt too.
+
 ### It never blocks a turn
 
 The hook is registered with `async: true`. Claude Code starts it after the turn
@@ -38,7 +42,9 @@ Every check below exits silently, and most cost nothing:
    missing work, so the hook leaves the window open and checks again on a later
    stop. On Claude Code versions without that field, it looks for async-agent or
    background-command launches in the transcript that have no completion
-   notification yet.
+   notification yet. Work that stays pending for longer than
+   `WIKI_CAPTURE_PENDING_MAX`, such as a dev server or a long CI watch, stops
+   holding the hook back.
 6. **The agent already wrote to the wiki in this window.** Any `write`, `edit`
    or `move` call to a wiki MCP server counts: `mcp__<server>__wiki-write`,
    `mcp__my-wiki__edit`, `mcp__plugin_my-wiki_my-wiki__write`, and so on.
@@ -46,6 +52,12 @@ Every check below exits silently, and most cost nothing:
    captured, so a later window never flags them again.
 7. The new conversation since the last check is under 300 characters.
 8. The evaluator answers `ok`, fails, times out or returns unparseable output.
+
+Concurrent runs for one session share a lock, so only one of them calls the
+evaluator per window and at most one ever suggests. The suggested fact is
+collapsed to a single line, capped at 300 characters, and handed to Claude as
+quoted data, because the excerpt it comes from can contain text fetched from
+untrusted pages.
 
 The evaluator is a `claude -p` call with no tools, no MCP servers, hooks
 disabled and session persistence off. It is told to treat anything that depends
@@ -60,6 +72,7 @@ on an unreported agent, an open PR or an unconfirmed deploy as pending.
 | `WIKI_CAPTURE_MODEL` | `claude-haiku-5-5` | Evaluator model. |
 | `WIKI_CAPTURE_EFFORT` | `low` | Evaluator effort level (`low` … `max`). |
 | `WIKI_CAPTURE_TIMEOUT` | `45` | Evaluator timeout, seconds. Claude Code does not time out async hooks, so this is the only limit. |
+| `WIKI_CAPTURE_PENDING_MAX` | `7200` | Seconds that background work may keep the hook silent before it evaluates anyway. |
 | `WIKI_CAPTURE_STATE_DIR` | `$CLAUDE_PLUGIN_DATA/wiki-capture` | Per-session state (last check time, whether it has suggested). Falls back to the system temp dir. |
 
 Set them in the `env` block of your Claude Code `settings.json`, or export them
@@ -72,9 +85,9 @@ python3 -m unittest discover -s plugins/my-wiki/hooks
 ```
 
 The tests use a fake evaluator, so they call no model. To see what the real
-hook would decide for a transcript, without reading or saving state, pipe a
-Stop payload into it with `--dry-run`. It prints each check's outcome to
-stderr. This one calls the evaluator:
+hook would decide for a transcript, pipe a Stop payload into it with
+`--dry-run`. A dry run ignores saved state and the debounce, saves nothing, and
+prints each check's outcome to stderr. It does call the evaluator:
 
 ```bash
 echo '{"session_id":"dry","transcript_path":"/path/to/session.jsonl","background_tasks":[]}' \
