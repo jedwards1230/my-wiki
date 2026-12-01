@@ -4,13 +4,13 @@
     "name": "jedwards1230"
   },
   "metadata": {
-    "version": "1.0.3"
+    "version": "1.0.4"
   },
   "plugins": [
     {
       "name": "my-wiki",
       "source": "./plugins/my-wiki",
-      "description": "Wiki MCP tools and Stop hook for wiki capture prompts"
+      "description": "Wiki MCP tools and a non-blocking Stop hook that suggests wiki captures"
     }
   ]
 }

@@ -76,15 +76,25 @@ jobs:
           echo "## Build" >> $GITHUB_STEP_SUMMARY
           echo "Binary size: $(du -h wiki-server | cut -f1)" >> $GITHUB_STEP_SUMMARY
 
+  plugin:
+    name: Plugin hook tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The runner's system python3 is enough: the hook is stdlib-only.
+      - name: Run wiki-capture hook tests
+        run: python3 -m unittest discover -v -s plugins/my-wiki/hooks
+
   ci:
     name: CI
     if: always()
-    needs: [test, lint, build]
+    needs: [test, lint, build, plugin]
     runs-on: ubuntu-latest
     steps:
       - name: Check results
         run: |
-          results=("${{ needs.test.result }}" "${{ needs.lint.result }}" "${{ needs.build.result }}")
+          results=("${{ needs.test.result }}" "${{ needs.lint.result }}" "${{ needs.build.result }}" "${{ needs.plugin.result }}")
           for r in "${results[@]}"; do
             if [[ "$r" == "failure" || "$r" == "cancelled" ]]; then
               echo "CI failed"
