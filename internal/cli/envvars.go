@@ -120,7 +120,7 @@ const EnvMCPPort = "WIKI_MCP_PORT"
 // subprocess and intentionally runs without auth.
 const EnvAuthDisabled = "WIKI_AUTH_DISABLED"
 
-// EnvAuthIssuer is the OIDC issuer URL for JWT auth (e.g. Authentik). When
+// EnvAuthIssuer is the OIDC issuer URL for JWT auth. When
 // set, auth is enabled and protects mutating REST API routes and the MCP
 // endpoint.
 //
@@ -228,10 +228,10 @@ const EnvVaultFreshnessInterval = "WIKI_VAULT_FRESHNESS_INTERVAL"
 // real read failure (permissions, I/O) increments
 // wiki_sync_state_read_errors_total.
 //
-// It DOES, however, report the gauge as 0 rather than omitting it. The 2026-07
-// outage was an init-container crashloop, so the heartbeat was never created at
-// all; had that reported by absence, the staleness alert would have evaluated
-// over an empty vector and stayed silent for the full 8 days. A configured path
+// It DOES, however, report the gauge as 0 rather than omitting it. In an
+// init-container crashloop the heartbeat is never created at all; were that
+// reported by absence, the staleness alert would evaluate over an empty vector
+// and stay silent for as long as the crashloop lasts. A configured path
 // that is missing is a real negative observation, not missing information.
 //
 // Default: empty — the gauge is neither registered nor emitted.

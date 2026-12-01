@@ -10,9 +10,9 @@ in what backs /data/home. Keep them here so a fix lands in one place.
 my-wiki.syncHomeSeparate — "true" when the sync HOME needs its own volume.
 
 obsidian-headless keeps a SQLite sync-state DB under $HOME (/data/home). SQLite's
-WAL shared memory cannot be created on NFS, and RWX always means NFS — Longhorn
-RWX included, since it exports through an NFSv4 share-manager pod. So the HOME
-must come off the shared volume whenever that volume is RWX. That is every
+WAL shared memory cannot be created on NFS, and most RWX backends are NFS-based —
+including block-storage systems that serve RWX volumes through an NFS export. So
+the HOME must come off the shared volume whenever that volume is RWX. That is every
 standalone deployment (standalone mandates RWX) *and* any sidecar deployment on
 an RWX PVC, e.g. replicaCount > 1. A default RWO or emptyDir /data is a real
 block device or node-local disk, where SQLite is fine — leave those alone.
@@ -59,14 +59,12 @@ if ! ob sync-status --path /data/vault 2>/dev/null; then
     --device-name {{ .Values.obsidian.deviceName | quote }}
 fi
 
-# `ob sync` used to be bare under `set -e`, one line below a carefully retried
-# `ob login`: any failure killed the init container instantly and Kubernetes
-# restarted it. A permanent failure therefore spun the restart counter in
-# silence — 1611 restarts over 8 days in the 2026-07 incident — indistinguishable
-# from a flaky network.
+# A bare `ob sync` under `set -e` would kill the init container on any failure
+# and let Kubernetes restart it, so a permanent failure spins the restart counter
+# in silence, indistinguishable from a flaky network.
 #
-# Retry alone does NOT fix that: the incident's failure was permanent and every
-# retry would have failed identically. What matters is telling the two apart.
+# Retry alone does NOT fix that: a permanent failure fails identically on every
+# retry. What matters is telling the two apart.
 echo "Running initial sync..."
 sync_out=$(mktemp)
 sync_rc=$(mktemp)
@@ -101,9 +99,9 @@ while :; do
     echo "" >&2
     echo "If the error mentions SQLite or disk I/O: obsidian-headless keeps" >&2
     echo "its SQLite sync state under HOME (/data/home), and SQLite's WAL" >&2
-    echo "shared memory cannot be created on NFS — which every RWX volume" >&2
-    echo "is, Longhorn RWX included. Set obsidianSync.homePersistence to" >&2
-    echo "give /data/home its own ReadWriteOnce volume." >&2
+    echo "shared memory cannot be created on NFS — and most RWX volumes" >&2
+    echo "are NFS-based. Set obsidianSync.homePersistence to give" >&2
+    echo "/data/home its own ReadWriteOnce volume." >&2
     echo "=============================================================" >&2
     exit 3
   fi
@@ -131,8 +129,8 @@ then hand the process off to `ob sync --continuous`.
 export HOME=/data/home
 {{- if .Values.obsidianSync.logRotation.enabled }}
 
-# obsidian-headless writes an ever-growing sync.log and never rotates it —
-# 113 MB observed on a live deployment, over 5x the vault it was syncing.
+# obsidian-headless writes an ever-growing sync.log and never rotates it — it
+# can grow to several times the size of the vault it is syncing.
 # Truncate in place (`: >`) rather than unlink: the writer holds the file open
 # in append mode, so this reclaims the space without needing a restart.
 max_bytes=$(( {{ .Values.obsidianSync.logRotation.maxSizeMB | int }} * 1024 * 1024 ))
@@ -198,9 +196,8 @@ verdict: obsidian-headless's `_sync()` does no work on a tick with nothing to do
 so a quiet vault and a wedged sync produce the identical frozen-mtime signature.
 A vault that is merely idle overnight therefore pins the Deployment at
 Available=False forever, which destroys the signal — you cannot alert on NotReady
-if it is always NotReady. Observed 2026-07-29: the sync pod sat NotReady for four
-days on `newest write 38180s ago` while sync was healthy and its lock was one
-second old.
+if it is always NotReady: an idle vault can sit NotReady for days while sync is
+healthy and its lock is one second old.
 
 The lock carries it instead: the sync process's own timer refreshes it every
 second regardless of vault activity, so a stale lock means the event loop has
@@ -278,4 +275,28 @@ if [ "$age" -gt {{ .staleAfter | int }} ]; then
   exit 1
 fi
 exit 0
+{{- end }}
+
+
+{{/*
+my-wiki.obsidianSecretEnv — Obsidian account credentials for the setup-sync init
+container, read from obsidianSecretName (default <release>-obsidian).
+*/}}
+{{- define "my-wiki.obsidianSecretEnv" -}}
+{{- $name := .Values.obsidianSecretName | default (printf "%s-obsidian" .Release.Name) -}}
+- name: OBSIDIAN_EMAIL
+  valueFrom:
+    secretKeyRef:
+      name: {{ $name }}
+      key: {{ .Values.obsidianSecretKeys.email | default "OBSIDIAN_EMAIL" }}
+- name: OBSIDIAN_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ $name }}
+      key: {{ .Values.obsidianSecretKeys.password | default "OBSIDIAN_PASSWORD" }}
+- name: OBSIDIAN_E2E_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ $name }}
+      key: {{ .Values.obsidianSecretKeys.e2ePassword | default "OBSIDIAN_E2E_PASSWORD" }}
 {{- end }}

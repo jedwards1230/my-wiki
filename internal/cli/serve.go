@@ -208,7 +208,7 @@ type authMiddlewares struct {
 // (matching the REST API's response format).
 //
 // OIDC discovery is bounded by a 30s timeout so a slow or unreachable provider cannot
-// hang startup indefinitely (e.g. when Authentik is down during a rolling deploy).
+// hang startup indefinitely (e.g. when the OIDC provider is down during a rolling deploy).
 func buildAuthMiddlewares(ctx context.Context, logger *slog.Logger, cfg *middleware.AuthConfig) (*authMiddlewares, error) {
 	if cfg == nil {
 		return nil, nil

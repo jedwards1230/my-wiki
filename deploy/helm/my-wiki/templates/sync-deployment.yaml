@@ -29,11 +29,10 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
     spec:
+      {{- with .Values.podSecurityContext }}
       securityContext:
-        fsGroup: 100
-        {{- with .Values.podSecurityContext.fsGroupChangePolicy }}
-        fsGroupChangePolicy: {{ . }}
-        {{- end }}
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -48,21 +47,7 @@ spec:
             - |
               {{- regexReplaceAll "[ \t]+\n" (include "my-wiki.syncSetupScript" . | nindent 14) "\n" }}
           env:
-            - name: OBSIDIAN_EMAIL
-              valueFrom:
-                secretKeyRef:
-                  name: {{ .Values.obsidianSecretName | default (printf "%s-obsidian" .Release.Name) }}
-                  key: OBSIDIAN_EMAIL
-            - name: OBSIDIAN_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: {{ .Values.obsidianSecretName | default (printf "%s-obsidian" .Release.Name) }}
-                  key: OBSIDIAN_PASSWORD
-            - name: OBSIDIAN_E2E_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: {{ .Values.obsidianSecretName | default (printf "%s-obsidian" .Release.Name) }}
-                  key: OBSIDIAN_E2E_PASSWORD
+            {{- include "my-wiki.obsidianSecretEnv" . | nindent 12 }}
           securityContext:
             allowPrivilegeEscalation: false
             runAsNonRoot: true

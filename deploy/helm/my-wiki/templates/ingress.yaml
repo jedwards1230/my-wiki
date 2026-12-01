@@ -7,25 +7,20 @@ metadata:
     app.kubernetes.io/name: wiki
     app.kubernetes.io/instance: {{ .Release.Name }}
     app.kubernetes.io/managed-by: {{ .Release.Service }}
+  {{- with .Values.ingress.annotations }}
   annotations:
-    {{- with .Values.ingress.annotations }}
     {{- toYaml . | nindent 4 }}
-    {{- end }}
-    {{- if .Values.homepage.enabled }}
-    gethomepage.dev/enabled: "true"
-    gethomepage.dev/name: {{ .Values.homepage.name | quote }}
-    gethomepage.dev/description: {{ .Values.homepage.description | quote }}
-    gethomepage.dev/group: {{ .Values.homepage.group | quote }}
-    gethomepage.dev/icon: {{ .Values.homepage.icon | quote }}
-    {{- end }}
+  {{- end }}
 spec:
   {{- with .Values.ingress.className }}
   ingressClassName: {{ . }}
   {{- end }}
+  {{- with (and .Values.ingress.tls.enabled .Values.ingress.tls.secretName) }}
   tls:
     - hosts:
-        - {{ .Values.ingress.host | quote }}
-      secretName: {{ .Values.ingress.tls.secretName }}
+        - {{ $.Values.ingress.host | quote }}
+      secretName: {{ . }}
+  {{- end }}
   rules:
     - host: {{ .Values.ingress.host | quote }}
       http:

@@ -131,7 +131,7 @@ touches **every tick, whether or not anything changed** — so staleness means
 > `sync.log` *including the errors it catches and swallows on each failed poll*,
 > so a wedged, error-looping sync keeps that file perpetually fresh — the gauge
 > would stay alive through exactly the outage it exists to catch. (A 113MB
-> `sync.log` against a 22MB vault was observed in the incident; in-place log
+> `sync.log` against a 22MB vault has been observed; in-place log
 > rotation bumps its mtime too.) `state.db-shm` is excluded for the same reason:
 > it is a 3-byte stub recreated on every crash, so its freshness proves the
 > process is *crashing*, not syncing.
@@ -153,11 +153,11 @@ rate(wiki_sync_state_read_errors_total[15m]) > 0
 This gauge is the one deliberate exception to "absent, not zero", and the
 exception is what makes it work.
 
-The 2026-07 outage was an **init-container crashloop** — `ob sync --continuous`
-never started, so the heartbeat was *never created*, not "created then went
-stale". Had a missing path reported by absence, `(time() - gauge) > 3600` would
-have evaluated over an empty vector and stayed **silent for all 8 days**. Only a
-separately-written `absent()` rule would have caught it, which makes "someone
+The failure it guards against is an **init-container crashloop** — `ob sync --continuous`
+never starts, so the heartbeat is *never created*, not "created then went
+stale". Were a missing path reported by absence, `(time() - gauge) > 3600` would
+evaluate over an empty vector and stay **silent for as long as the crashloop lasts**. Only a
+separately-written `absent()` rule would catch it, which makes "someone
 remembered to add the second rule" a single point of failure.
 
 So when the path is **configured but missing**, the gauge reports `0` — old
