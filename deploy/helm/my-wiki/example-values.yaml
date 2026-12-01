@@ -78,9 +78,9 @@ extraManifests:
     apiVersion: v1
     kind: ConfigMap
     metadata:
-      name: {{ .Release.Name }}-extra-env
+      name: wiki-extra-env
     data:
-      EXAMPLE: "true"
+      RELEASE: {{ .Release.Name | quote }}
   - apiVersion: v1
     kind: ConfigMap
     metadata:

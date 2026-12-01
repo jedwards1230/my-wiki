@@ -18,6 +18,12 @@
 {{- if and .Values.mcp.ingress.enabled (not .Values.auth.jwt.enabled) (not .Values.mcp.ingress.externalAuth) -}}
 {{- fail "mcp.ingress.enabled without auth exposes full write access — set auth.jwt.enabled, or set mcp.ingress.externalAuth=true once mcp.ingress.annotations enforce access control at the ingress." -}}
 {{- end -}}
+{{- if and .Values.mcp.ingress.enabled (not .Values.auth.jwt.enabled) .Values.mcp.ingress.externalAuth (not (or .Values.mcp.ingress.annotations .Values.ingress.annotations)) -}}
+{{- fail "mcp.ingress.externalAuth=true but the MCP Ingress has no annotations — nothing at the ingress can be enforcing access control. Add the controller's auth annotation to mcp.ingress.annotations." -}}
+{{- end -}}
+{{- if and (or .Values.ingress.enabled .Values.mcp.ingress.enabled) .Values.ingress.tls.enabled (not .Values.ingress.tls.secretName) -}}
+{{- fail "ingress.tls.secretName is empty — set it to the TLS Secret for ingress.host, or set ingress.tls.enabled=false if TLS is terminated before the Ingress." -}}
+{{- end -}}
 {{- if and .Values.auth.jwt.enabled (not .Values.auth.jwt.allowedGroups) (not .Values.auth.jwt.allowAnyUser) -}}
 {{- fail "auth.jwt.enabled with empty auth.jwt.allowedGroups requires auth.jwt.allowAnyUser=true to explicitly opt in to granting any authenticated user full write access." -}}
 {{- end -}}

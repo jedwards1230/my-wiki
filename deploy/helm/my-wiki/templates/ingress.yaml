@@ -15,7 +15,7 @@ spec:
   {{- with .Values.ingress.className }}
   ingressClassName: {{ . }}
   {{- end }}
-  {{- with .Values.ingress.tls.secretName }}
+  {{- with (and .Values.ingress.tls.enabled .Values.ingress.tls.secretName) }}
   tls:
     - hosts:
         - {{ $.Values.ingress.host | quote }}

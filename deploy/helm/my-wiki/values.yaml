@@ -28,10 +28,13 @@ ingress:
   className: ""
   annotations: {}
   host: wiki.example.com
-  # TLS is rendered only when secretName is set. The Secret is not created by
-  # this chart — provision it with cert-manager (via ingress.annotations), or
-  # any other way.
+  # TLS for the site and MCP Ingresses. The Secret is not created by this
+  # chart — provision it with cert-manager (via ingress.annotations), or any
+  # other way. With ingress.enabled, the chart refuses to render until
+  # secretName is set or enabled is false (TLS terminated elsewhere, e.g. at a
+  # load balancer), so TLS is never dropped silently.
   tls:
+    enabled: true
     secretName: ""
 
 obsidian:
@@ -248,7 +251,8 @@ mcp:
     # Exposing /mcp without app-level auth grants full write access, so the
     # chart refuses mcp.ingress.enabled unless auth.jwt.enabled=true or this is
     # set true to acknowledge that the ingress layer enforces access control
-    # (configured through the annotations above).
+    # (configured through the annotations above). The chart also refuses
+    # externalAuth with no MCP Ingress annotations at all.
     externalAuth: false
   # NetworkPolicy restricting which namespaces can reach the MCP port.
   # When disabled (default), the MCP port is reachable from any pod in the cluster.
