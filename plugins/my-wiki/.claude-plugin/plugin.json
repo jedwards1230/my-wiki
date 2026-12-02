@@ -1,6 +1,6 @@
 {
   "name": "my-wiki",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Wiki MCP tools and a non-blocking, once-per-session Stop hook that suggests wiki captures",
   "author": {
     "name": "jedwards1230"
