@@ -21,5 +21,5 @@ permissions:
 
 jobs:
   check:
-    uses: jedwards1230/claude-plugin-actions/.github/workflows/check-plugin-versions.yml@dafb55b2ad3e816630777746e243cd4f13ea50ad # main after v0.1.2: SHA-pinned actions
+    uses: jedwards1230/claude-plugin-actions/.github/workflows/check-plugin-versions.yml@71289e8ae19a5dccd9e4a330c4f9e4ceb371e616 # main after v0.1.2: SHA-pinned actions
     secrets: inherit
