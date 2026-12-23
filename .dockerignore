@@ -22,7 +22,7 @@ deploy
 compose.yaml
 
 # Docs / misc
-CLAUDE.md
+AGENTS.md
 README.md
 *.md
 

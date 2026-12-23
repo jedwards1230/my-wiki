@@ -2,7 +2,7 @@
 //
 // This file is the canonical inventory of every WIKI_* environment variable
 // the server honors. Each constant's godoc describes the variable's purpose,
-// default, and effect on behavior. CLAUDE.md and other docs point here
+// default, and effect on behavior. AGENTS.md and other docs point here
 // instead of duplicating the list.
 //
 // Convention: every os.Getenv("WIKI_…") call site in this codebase MUST use

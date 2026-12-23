@@ -74,7 +74,7 @@ highlighting. Curate sources and direct analysis; the agents do the writing. Edi
 Obsidian on any device — those edits sync in and appear within seconds. Read `/path.md` when you
 want the bytes.
 
-The stated tie-break, from `CLAUDE.md`: *"when interfaces compete for design effort, the agent
+The stated tie-break, from `AGENTS.md`: *"when interfaces compete for design effort, the agent
 surface wins."*
 
 ## 4. Goals / non-goals
