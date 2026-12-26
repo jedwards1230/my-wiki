@@ -21,5 +21,8 @@ permissions:
 
 jobs:
   check:
-    uses: jedwards1230/claude-plugin-actions/.github/workflows/check-plugin-versions.yml@dafb55b2ad3e816630777746e243cd4f13ea50ad # main after v0.1.2: SHA-pinned actions
+    # A commit on main, not a release: up to v0.1.3 the workflow runs its script
+    # from main instead of its own commit. Move to a release tag's commit once a
+    # release includes this one.
+    uses: jedwards1230/claude-plugin-actions/.github/workflows/check-plugin-versions.yml@c763e46721cff6fde29ddfe1340f089b03d14bf5 # main after v0.1.3
     secrets: inherit
