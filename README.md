@@ -14,14 +14,16 @@ WIKI_VAULT=/path/to/obsidian-vault docker compose up --build
 go build -o wiki-server ./cmd/wiki-server
 
 # HTTP server (browser + REST). Add `--mcp-port 8081` to also start MCP in-process.
-./wiki-server serve --vault /path/to/vault --port 8080
+WIKI_AUTH_DISABLED=true ./wiki-server serve --vault /path/to/vault --port 8080
 
 # MCP over HTTP (streamable-http)
-./wiki-server serve mcp http --vault /path/to/vault --port 8081
+WIKI_AUTH_DISABLED=true ./wiki-server serve mcp http --vault /path/to/vault --port 8081
 
 # MCP over stdio (Claude Code / .mcp.json) — no HTTP or auth
 ./wiki-server serve mcp stdio --vault /path/to/vault
 ```
+
+`WIKI_AUTH_DISABLED=true` lets anyone who can reach the port read and change the vault, and the server listens on all interfaces. If others can reach it, drop that and set `WIKI_AUTH_ISSUER`, `WIKI_AUTH_AUDIENCE` and `WIKI_AUTH_ALLOWED_GROUPS` for OIDC (see [`envvars.go`](internal/cli/envvars.go)).
 
 ## Content paths
 

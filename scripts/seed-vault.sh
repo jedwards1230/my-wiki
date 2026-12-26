@@ -4,9 +4,14 @@
 # native renderer supports. Use it for visual verification (Playwright) and for
 # manual spot-checks of CSS/template/renderer changes.
 #
-# Idempotent: the target directory is wiped and recreated on every run, so the
+# Idempotent: the target directory's contents are replaced on every run, so the
 # output is deterministic. It only ever touches the target dir (default
 # /tmp/wiki-test-vault) — zero side effects elsewhere.
+#
+# It clears a folder only if it created that folder, which it records in a marker
+# file (.seed-vault). Any other non-empty folder is refused, so a mistyped path
+# can't wipe a real vault. An existing empty folder is seeded but not marked, so
+# running again on it is refused.
 #
 # Coverage map (one feature per page where practical):
 #   index.md                     root folder-index → "/"  + intro callout
@@ -37,9 +42,15 @@ set -euo pipefail
 # Usage: scripts/seed-vault.sh [TARGET_DIR]   (default: /tmp/wiki-test-vault)
 VAULT="${1:-/tmp/wiki-test-vault}"
 
+MARKER=".seed-vault"
+
 if [[ "$VAULT" != /* && "$VAULT" != ./* ]]; then
-	VAULT="./$VAULT" # guard against an accidental `rm -rf` on a bare name
+	VAULT="./$VAULT" # so a name starting with "-" is never read as an option
 fi
+# Without this, "link/" would hide a symlink from the -L test below.
+while [[ "$VAULT" == */ && "$VAULT" != / ]]; do
+	VAULT="${VAULT%/}"
+done
 
 # --- helpers ---------------------------------------------------------------
 # page <relative/path.md> reads file body from stdin and writes it under $VAULT,
@@ -58,9 +69,35 @@ b64file() {
 	base64 -d >"$dest"
 }
 
+# refuse prints why the target is unsafe to clear, then exits without touching it.
+refuse() {
+	echo "seed-vault.sh: refusing to use $VAULT: $1" >&2
+	echo "Nothing was changed. Pass an empty or missing folder instead." >&2
+	exit 1
+}
+
 # --- (re)create the vault --------------------------------------------------
-rm -rf "$VAULT"
+[[ ! -L "$VAULT" ]] || refuse "it is a symlink"
+ours=1 # did this script create the folder?
+if [[ -e "$VAULT" ]]; then
+	[[ -d "$VAULT" ]] || refuse "it is not a folder"
+	real="$(cd "$VAULT" && pwd -P)"
+	[[ "$real" != / ]] || refuse "it is the filesystem root"
+	if [[ -n "${HOME:-}" && -d "$HOME" ]]; then
+		[[ "$real" != "$(cd "$HOME" && pwd -P)" ]] || refuse "it is your home folder"
+	fi
+	entries="$(ls -A "$VAULT")" # a separate statement, so an unreadable folder aborts
+	if [[ ! -f "$VAULT/$MARKER" || -L "$VAULT/$MARKER" ]]; then
+		[[ -z "$entries" ]] || refuse "it has files in it and no $MARKER marker, so this script didn't create it"
+		ours=0
+	fi
+fi
 mkdir -p "$VAULT"
+if ((ours)); then
+	find "$VAULT" -mindepth 1 -delete
+	# Written first, so a run that is interrupted can still be repeated.
+	echo "Test fixture. Running scripts/seed-vault.sh on this folder again deletes everything in it." >"$VAULT/$MARKER"
+fi
 
 # ---------------------------------------------------------------------------
 # Root index — folder index served at "/"
@@ -628,7 +665,7 @@ UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=
 EOF
 
 # --- done ------------------------------------------------------------------
-file_count="$(find "$VAULT" -type f | wc -l | tr -d ' ')"
+file_count="$(find "$VAULT" -type f ! -name "$MARKER" | wc -l | tr -d ' ')"
 echo "Seeded $file_count files into: $VAULT"
 echo
 echo "Serve it (auth fails closed, so the opt-out is required):"

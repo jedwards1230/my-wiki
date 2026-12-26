@@ -25,9 +25,9 @@ Three content paths: `/path` (rendered HTML), `/path.md` (vault markdown), `/raw
 ```bash
 go test -v ./internal/search/                   # single package
 
-# Run (needs vault dir)
-./wiki-server serve --vault /path/to/vault --port 8080
-./wiki-server serve mcp http --vault /path/to/vault --port 8081
+# Run (needs vault dir). No auth: local use only, set WIKI_AUTH_ISSUER etc. otherwise
+WIKI_AUTH_DISABLED=true ./wiki-server serve --vault /path/to/vault --port 8080
+WIKI_AUTH_DISABLED=true ./wiki-server serve mcp http --vault /path/to/vault --port 8081
 ./wiki-server serve mcp stdio --vault /path/to/vault --instance-name work-wiki
 ```
 
@@ -85,7 +85,8 @@ WIKI_AUTH_DISABLED=true ./wiki-server serve --vault /tmp/wiki-test-vault --port 
 
 `scripts/seed-vault.sh` is the canonical fixture for visual checks — each page
 isolates a feature, so screenshots cover the whole render surface. Extend it
-when you add a rendering feature.
+when you add a rendering feature. It only clears folders it created (marked with
+`.seed-vault`); delete an older unmarked `/tmp/wiki-test-vault` by hand once.
 
 The Playwright MCP server is declared in `.mcp.json` (`--browser firefox`). On
 Claude Code on the web, `.claude/hooks/session-start.sh` installs the firefox
