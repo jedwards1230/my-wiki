@@ -48,23 +48,22 @@ writing is as cheap and as safe as reading.
 
 ### AI agents (primary)
 
-Reached over MCP — directly, or federated behind an MCP gateway that may prefix the tool names
-(e.g. `wiki-*`; the server registers them under bare names, see §7) — or over REST, or by fetching
-`/path.md`.
+Reached over MCP — directly, or federated behind an MCP gateway (the server registers every tool
+under a `wiki_` prefix, see §6.1) — or over REST, or by fetching `/path.md`.
 
 | Journey | Path |
 |---|---|
-| **Orient** | `read` `wiki://schema` resource (or `meta/schema.md`) → `list` / read `index.md` → `tags` to discover the taxonomy before inventing one |
-| **Answer from the wiki** | `search` (TF-IDF, ranked, snippets) → `read` the hits → cite by URL |
-| **Capture knowledge** | `search` first to avoid duplicates → `write` with structured frontmatter → server auto-logs the mutation to `meta/activity/YYYY-MM-DD.md` → lint warnings return in the same response |
-| **Amend** | `edit` with ordered find/replace ops — all-or-nothing, no full-content rewrite, no clobbering a concurrent edit elsewhere in the file |
-| **Reorganize** | `move` (fails if destination exists; returns the wikilinks the move broke) / `delete` (same) |
-| **Self-maintain** | `lint` → fix → `activity` to log a narrative summary of a multi-page session |
+| **Orient** | Read the `wiki://schema` resource (or `wiki_read` `meta/schema.md`) → `wiki_list` / read `index.md` → `wiki_tags` to discover the taxonomy before inventing one |
+| **Answer from the wiki** | `wiki_search` (TF-IDF, ranked, snippets) → `wiki_read` the hits → cite by URL |
+| **Capture knowledge** | `wiki_search` first to avoid duplicates → `wiki_write` with structured frontmatter → server auto-logs the mutation to `meta/activity/YYYY-MM-DD.md` → lint warnings return in the same response |
+| **Amend** | `wiki_edit` with ordered find/replace ops — all-or-nothing, no full-content rewrite, no clobbering a concurrent edit elsewhere in the file |
+| **Reorganize** | `wiki_move` (fails if destination exists; returns the wikilinks the move broke) / `wiki_delete` (same) |
+| **Self-maintain** | `wiki_lint` → fix → `wiki_activity` to log a narrative summary of a multi-page session |
 | **React to a drop** | a file lands in `inbox/` → debounced `inbox.changed` webhook carries a prompt URL → an agent wakes, classifies, and deletes the entry |
 
-The design rule behind the tool surface: **it mirrors Claude Code's filesystem model** (`read`/`write`/
-`edit`/`list`/`search`/`delete`/`move` ≈ Read/Write/Edit/Glob/Grep/rm/mv), so an agent already fluent
-with files needs no new mental model.
+The design rule behind the tool surface: **it mirrors Claude Code's filesystem model** — read, write,
+edit, list, search, delete, move ≈ Read/Write/Edit/Glob/Grep/rm/mv — so an agent already fluent
+with files needs no new mental model. The `wiki_` prefix says which server the verb acts on.
 
 ### Humans (first-class, second priority)
 
@@ -114,7 +113,7 @@ surface wins."*
 | Rendered output | In-memory `memfs` snapshot, atomically swapped | Never written to disk. No build step, no partial-build 404 window. |
 | Renderer | In-process goldmark, not Quartz | One binary replaces nginx + an external SSG and shares logic with the CLI/API/MCP (`#73`). |
 | Primary agent contract | **MCP**; REST is a thin re-skin of the same service layer | One place to add a capability. |
-| MCP tool names | Bare — `read`, `write`, … | Deliberately mirrors Claude Code's filesystem verbs. Namespacing is the federation gateway's job. |
+| MCP tool names | `wiki_` + verb — `wiki_read`, `wiki_write`, … | The verbs deliberately mirror Claude Code's filesystem tools. The prefix lives in the server because a gateway can't always add one: MCP Apps call tools by raw name, so a gateway serving them has to pass names through unprefixed, and two servers that share a name behind one URL clash. |
 | MCP transport | Streamable HTTP (**stateless**) + stdio | Protocol revision `2026-07-28` requires `Stateless: true` — without it the SDK silently withholds the revision and clients downgrade. |
 | `/path` vs `/path.md` vs `/raw/path` | Three deliberate representations | `/path` = rendered HTML for humans; `/path.md` = verbatim vault bytes, the token-efficient **primary agent read path**; `/raw/path` = native sources (PDFs, images, `.canvas`) with directory browsing. |
 | Raw markdown | Compiled as first-class pages | `raw/*.md` gets rendered, searched, indexed, and graphed with a "Source" badge; verbatim bytes remain at `/path.md` or `?raw=1`. Non-markdown assets stay a pure source tier. |
@@ -123,9 +122,9 @@ surface wins."*
 | Auth | OIDC bearer JWT only, **fails closed** | The network entry points refuse to start without an issuer unless `WIKI_AUTH_DISABLED` is explicitly set. No API keys, no password store. |
 | Vault schema | Lives *in* the vault (`meta/schema.md`), exposed as MCP resource `wiki://schema` | The operating manual is content, co-evolved by humans and agents; only its mechanically-checkable subset is compiled into lint. |
 | Schema vs lint authority | **The schema is authoritative.** A mechanical check it advertises must exist; a lint rule with no schema clause is a bug | It ships as an MCP resource. An agent that trusts it and finds it wrong stops trusting all of it. |
-| Write concurrency | **Optimistic concurrency, opt-in** — `read` returns a version token, `write`/PUT accept `If-Match`, mismatch is 409 — plus **atomic temp-file-and-rename** on every write | Detection and durability are different problems: rename fixes torn files, `If-Match` fixes lost updates. Opt-in means an agent that omits the token keeps today's behavior. |
+| Write concurrency | **Optimistic concurrency, opt-in** — `wiki_read` returns a version token, `wiki_write`/PUT accept `If-Match`, mismatch is 409 — plus **atomic temp-file-and-rename** on every write | Detection and durability are different problems: rename fixes torn files, `If-Match` fixes lost updates. Opt-in means an agent that omits the token keeps today's behavior. |
 | Sync backend | **Pluggable: `sync.backend: obsidian \| git \| none`**, surfaced to the server as `WIKI_SYNC_BACKEND` | Obsidian Sync is one deployment's choice, not the product's. `none` makes the chart installable by anyone; `git` serves deployments that already have a repo. Each backend owes its own durability answer (§8). |
-| Version history | **Optional `GitTracker`, constructed when `.git` exists**; tools named `history` / `diff` / `revert`. Its *write* leg arms only when `WIKI_SYNC_BACKEND != git` | Git on disk is still markdown on a filesystem, so "no database" survives. It gives agents an undo, which is what makes aggressive agent writes safe to encourage. Bare names, per the tool-naming convention. `.git` presence alone can't gate it — under the `git` backend `.git` always exists (§7). |
+| Version history | **Optional `GitTracker`, constructed when `.git` exists**; tools named `wiki_history` / `wiki_diff` / `wiki_revert`. Its *write* leg arms only when `WIKI_SYNC_BACKEND != git` | Git on disk is still markdown on a filesystem, so "no database" survives. It gives agents an undo, which is what makes aggressive agent writes safe to encourage. `wiki_`-prefixed, per the tool-naming convention. `.git` presence alone can't gate it — under the `git` backend `.git` always exists (§7). |
 | Multi-vault ("Spaces") | Declared direction; **no epic, nothing built** until a second vault exists. The only standing cost is a design constraint: pass the vault as a parameter, never a process global | Keeping the option open is nearly free; building for a tenant that does not exist is not. |
 | `.obsidian/` | Excluded and denied on every surface | Editor state is not content. Denial returns 404, not 403, so the API doesn't confirm existence. |
 
@@ -133,33 +132,33 @@ surface wins."*
 
 ### 6.1 MCP tools
 
-Registered under **bare names** in `internal/mcpserver/server.go`. Prefixed names such as `wiki-*` that
-agents may see come from a federating gateway, not from this server. Every failure is an
-`IsError` text result, not a JSON-RPC error. `search` is registered only when a search service is wired.
+Registered under **`wiki_`-prefixed names** in `internal/mcpserver/server.go`, with no unprefixed
+aliases. A federating gateway may still add a prefix of its own. Every failure is an
+`IsError` text result, not a JSON-RPC error. `wiki_search` is registered only when a search service is wired.
 
 | Tool | Intent | Parameters | Semantics |
 |---|---|---|---|
-| `read` | Fetch a page verbatim | `path`* | `.md` appended if omitted. Returns raw file text incl. frontmatter. |
-| `write` | Create or overwrite | `path`*, `title`*, `tags`*, `content`*, `date`, `description`, `extra_frontmatter` | Frontmatter is **assembled from structured params** — agents must not embed YAML in `content`. Filename slugified server-side. No existence check: last write wins. Returns lint warnings for the page. |
-| `edit` | Targeted find/replace | `path`*, `operations`* `[{find*, replace*}]` | All-or-nothing: a missing `find` aborts before any write. Replaces first occurrence per op. Returns the full new content + lint warnings. |
-| `list` | Enumerate pages | `prefix`, `detail`, `sort_by` (`name`\|`modified`), `limit` | `detail:false` → `{path,title,has_meta}`; `detail:true` → `{path,title,description,tags}`. `sort_by=modified` + `limit` is the "recently changed" idiom. |
-| `search` | Ranked full-text | `query`* (≥2 chars), `limit` (20), `engine` (`index`\|`substring`\|`all`) | Matches title, tags, content. Returns score, snippet, match class, and per-engine timings. |
-| `delete` | Remove a page | `path`* | Errors if absent. Returns the wikilinks the deletion broke. |
-| `move` | Rename/relocate | `source`*, `destination`* | Fails if source missing or destination exists. Destination slugified. Returns newly-broken wikilinks. |
-| `lint` | Check the vault | `check` (`all`\|`frontmatter`\|`tags`\|`links`\|`orphans`\|`size`\|`log`) | Structured `LintReport`. The enum exposes six of the eight checks — `clippings` and `stub` are unreachable from MCP though REST accepts them (§6.5). |
-| `tags` | Tag census | — | Every tag with page count, sorted by frequency. The "check before inventing a tag" call. |
-| `whoami` | Instance identity | — | `{name, version, vault_dir, go_version, instance_name?, user?}` — lets an agent tell which wiki it is connected to. |
-| `activity` | Narrative log entry | `type`* (`edit`\|`create`\|`delete`\|`lint`\|`note`\|`migrate`\|`move`), `title`*, `time`, `summary`, `day_summary`, `touched` | **For session summaries only** — individual page mutations are auto-logged by the server; duplicating them here is a defect. |
-| `history` | Commit log for one page | `path`*, `limit` | *End state, not built.* Only when `GitTracker` is active. |
-| `diff` | Change between two revisions | `path`*, `from`, `to` | *End state, not built.* Read-only; safe under every sync backend. |
-| `revert` | Restore a page to a revision | `path`*, `hash`* | *End state, not built.* Writes a new commit, never rewrites history. Refused under `sync.backend: git` (§7). |
+| `wiki_read` | Fetch a page verbatim | `path`* | `.md` appended if omitted. Returns raw file text incl. frontmatter. |
+| `wiki_write` | Create or overwrite | `path`*, `title`*, `tags`*, `content`*, `date`, `description`, `extra_frontmatter` | Frontmatter is **assembled from structured params** — agents must not embed YAML in `content`. Filename slugified server-side. No existence check: last write wins. Returns lint warnings for the page. |
+| `wiki_edit` | Targeted find/replace | `path`*, `operations`* `[{find*, replace*}]` | All-or-nothing: a missing `find` aborts before any write. Replaces first occurrence per op. Returns the full new content + lint warnings. |
+| `wiki_list` | Enumerate pages | `prefix`, `detail`, `sort_by` (`name`\|`modified`), `limit` | `detail:false` → `{path,title,has_meta}`; `detail:true` → `{path,title,description,tags}`. `sort_by=modified` + `limit` is the "recently changed" idiom. |
+| `wiki_search` | Ranked full-text | `query`* (≥2 chars), `limit` (20), `engine` (`index`\|`substring`\|`all`) | Matches title, tags, content. Returns score, snippet, match class, and per-engine timings. |
+| `wiki_delete` | Remove a page | `path`* | Errors if absent. Returns the wikilinks the deletion broke. |
+| `wiki_move` | Rename/relocate | `source`*, `destination`* | Fails if source missing or destination exists. Destination slugified. Returns newly-broken wikilinks. |
+| `wiki_lint` | Check the vault | `check` (`all`\|`frontmatter`\|`tags`\|`links`\|`orphans`\|`size`\|`log`) | Structured `LintReport`. The enum exposes six of the eight checks — `clippings` and `stub` are unreachable from MCP though REST accepts them (§6.5). |
+| `wiki_tags` | Tag census | — | Every tag with page count, sorted by frequency. The "check before inventing a tag" call. |
+| `wiki_whoami` | Instance identity | — | `{name, version, vault_dir, go_version, instance_name?, user?}` — lets an agent tell which wiki it is connected to. |
+| `wiki_activity` | Narrative log entry | `type`* (`edit`\|`create`\|`delete`\|`lint`\|`note`\|`migrate`\|`move`), `title`*, `time`, `summary`, `day_summary`, `touched` | **For session summaries only** — individual page mutations are auto-logged by the server; duplicating them here is a defect. |
+| `wiki_history` | Commit log for one page | `path`*, `limit` | *End state, not built.* Only when `GitTracker` is active. |
+| `wiki_diff` | Change between two revisions | `path`*, `from`, `to` | *End state, not built.* Read-only; safe under every sync backend. |
+| `wiki_revert` | Restore a page to a revision | `path`*, `hash`* | *End state, not built.* Writes a new commit, never rewrites history. Refused under `sync.backend: git` (§7). |
 
-**Version tokens (end state, not built).** `read` returns an opaque version token for the page.
-`write` and `edit` accept it as an optional precondition; a stale token is a conflict, not an
+**Version tokens (end state, not built).** `wiki_read` returns an opaque version token for the page.
+`wiki_write` and `wiki_edit` accept it as an optional precondition; a stale token is a conflict, not an
 overwrite. Omitting it preserves today's last-write-wins behavior, so no existing caller breaks.
 
-*Annotations:* `read`/`list`/`search`/`lint`/`tags`/`whoami` are read-only + idempotent; `write`/`edit`/
-`delete`/`move` are marked destructive. **There is no dry-run parameter on any tool.**
+*Annotations:* `wiki_read`/`wiki_list`/`wiki_search`/`wiki_lint`/`wiki_tags`/`wiki_whoami` are read-only +
+idempotent; `wiki_write`/`wiki_edit`/`wiki_delete`/`wiki_move` are marked destructive. **There is no dry-run parameter on any tool.**
 
 **Resources:** exactly one — `wiki://schema` (`text/markdown`), the agent operating manual, backed by
 `meta/schema.md`. No prompts, no resource templates. `ServerOptions.Capabilities` is left **nil** on
@@ -241,13 +240,13 @@ variants (`LintPage`, `LintDelete`) run on the write path so mutations return wa
 
 **The schema governs this table.** Two checks `meta/schema.md` advertises — stale `inbox/` files
 past N days, and `note` activity entries worth promoting to pages — are not implemented and must be.
-Conversely the MCP `lint` enum lists only six of the eight checks above (`clippings` and `stub` are
+Conversely the MCP `wiki_lint` enum lists only six of the eight checks above (`clippings` and `stub` are
 missing) while REST and the CLI accept all eight, so the agent surface is narrower than the human
 one. The arithmetic is worth stating because it has been miscounted: the MCP enum carries **seven**
 values and `LintService.Run` accepts **nine**, but one value on each side is `all`, which is not a
 check — six checks versus eight, a gap of exactly two.
 
-**The `lint` tool description advertises a tier that does not exist.** It tells agents that
+**The `wiki_lint` tool description advertises a tier that does not exist.** It tells agents that
 content-level issues "require manual review or the semantic lint layer"
 (`internal/mcpserver/server.go`). There is no semantic lint layer, anywhere — not in the source, not
 in this document. Since the tool description *is* the agent-facing contract, either the tier gets
@@ -265,7 +264,7 @@ inventory; a new one must be documented there in the same PR.
 | Variable | Default | Purpose |
 |---|---|---|
 | `WIKI_VAULT_DIR` | `/data/vault` | Vault root (`--vault`) |
-| `WIKI_INSTANCE_NAME` | — | Human label surfaced by `whoami` |
+| `WIKI_INSTANCE_NAME` | — | Human label surfaced by `wiki_whoami` |
 | `WIKI_PORT` / `WIKI_MCP_PORT` | `8080` / `0` (off) | Listeners |
 | `WIKI_BASE_URL` | — | Absolute links in sitemap/RSS/canonical/OpenGraph; unset ⇒ relative only |
 | `WIKI_SITE_TITLE`, `WIKI_ROOT_DESCRIPTION` | `My Wiki`, `Shared knowledge base` | Chrome |
@@ -309,7 +308,7 @@ raw documents per question. That makes search the most load-bearing surface in t
 - **Permanently out: embedding / vector search inside this engine.** It needs either a persisted
   index or a live model service, and both violate a locked decision — the first "no database,
   ever", the second "no external runtime dependency beyond the sync backend" (§4). Semantic
-  retrieval is real and useful; it belongs to the *agent* calling `search` and reading `/path.md`,
+  retrieval is real and useful; it belongs to the *agent* calling `wiki_search` and reading `/path.md`,
   or to a separate service that consumes this one. It does not belong in `wiki-server`.
 
 That line is the point: the engine's job is to be fast, exact, and always-fresh over markdown on
@@ -376,13 +375,13 @@ server-side, writes, then fires a mutation callback that feeds the rebuild notif
 log, and the webhook router. Path traversal is blocked at the `Storage` seam.
 
 **Today there is no write-conflict detection.** No ETag, no `If-Match`, no CAS, no per-path lock.
-Two concurrent writes to one page race at `os.WriteFile`; `write` overwrites unconditionally.
-`edit`'s find/replace is the *de facto* mitigation — it fails loudly if the text it expected has
+Two concurrent writes to one page race at `os.WriteFile`; `wiki_write` overwrites unconditionally.
+`wiki_edit`'s find/replace is the *de facto* mitigation — it fails loudly if the text it expected has
 moved — but it is not a guarantee, and the write itself is not atomic (no temp-file + rename).
 
-**End state: optimistic concurrency plus atomic writes.** `read` returns a version token derived
-from the file's mtime and size. `write` and PUT accept it as an optional `If-Match` precondition and
-answer a stale token with 409 rather than an overwrite; `edit` accepts it the same way, on top of
+**End state: optimistic concurrency plus atomic writes.** `wiki_read` returns a version token derived
+from the file's mtime and size. `wiki_write` and PUT accept it as an optional `If-Match` precondition and
+answer a stale token with 409 rather than an overwrite; `wiki_edit` accepts it the same way, on top of
 the find/replace guard it already has. Every write goes through a temp file in the destination
 directory followed by `os.Rename`, so a reader never sees a half-written page and a crash mid-write
 leaves the previous version intact. The precondition is opt-in — a caller that omits the token gets
@@ -415,17 +414,17 @@ auto-commit in exactly the case that must disable it. The carrier is a new envir
 `WIKI_SYNC_BACKEND` (`obsidian` | `git` | `none`, default `none`), declared in
 `internal/cli/envvars.go` like every other (§6.6) and rendered by the chart from `sync.backend` so
 the two cannot disagree. `GitTracker` then constructs whenever `.git` exists, but its *write* leg —
-auto-commit and `revert` — arms only when `WIKI_SYNC_BACKEND != git`:
+auto-commit and `wiki_revert` — arms only when `WIKI_SYNC_BACKEND != git`:
 
-| `sync.backend` = `WIKI_SYNC_BACKEND` | `GitTracker` auto-commit | `history` / `diff` | `revert` |
+| `sync.backend` = `WIKI_SYNC_BACKEND` | `GitTracker` auto-commit | `wiki_history` / `wiki_diff` | `wiki_revert` |
 |---|---|---|---|
 | `none` | **enabled** (the intended pairing — git is the history store, not the transport) | yes | yes |
 | `obsidian` | **enabled** — Obsidian Sync moves files, git only observes them. A sidecar's incoming edit arrives as an ordinary file change and is committed like any other, attributed to `wiki-server`, which is exactly how a remote edit should enter history | yes | yes |
 | `git` | **disabled** — the sync process owns the repo | yes, read from the working tree the sidecar maintains | **refused** at runtime |
 
-`history` and `diff` only read `.git`, so they stay available under every backend. Only the two
+`wiki_history` and `wiki_diff` only read `.git`, so they stay available under every backend. Only the two
 operations that *write* commits are gated. Under `sync.backend: git` a revert would race the next
-pull, so `revert` returns an `IsError` text result naming the backend and pointing at the remote —
+pull, so `wiki_revert` returns an `IsError` text result naming the backend and pointing at the remote —
 the same failure shape every other tool uses (§6.1), not a silent queue and not a panic.
 
 **What enforces what.** The runtime gate above is the enforcement; a Helm `fail` cannot express
@@ -439,16 +438,16 @@ runtime refuses. That is a values combination, which is what the chart's existin
 lives in Go.
 
 Two caveats this creates, both accepted. A `git-sync` sidecar commonly clones shallow and resets a
-detached HEAD on each pull, so under `sync.backend: git` `history` may see a truncated log — that is
-the sync deployment's configuration to widen, not the engine's to work around. And `history`/`diff`
-read whatever tree the sidecar last wrote, so they are as fresh as the pull interval, no fresher.
+detached HEAD on each pull, so under `sync.backend: git` `wiki_history` may see a truncated log — that is
+the sync deployment's configuration to widen, not the engine's to work around. And
+`wiki_history`/`wiki_diff` read whatever tree the sidecar last wrote, so they are as fresh as the pull interval, no fresher.
 
 **Identity.** OIDC bearer JWT only, verified for signature, issuer, audience, and expiry, then a
 group allowlist. `NewAuth` refuses to construct with an empty allowlist unless `AllowAnyUser` is
 explicitly set, and `serve` / `serve mcp http` refuse to *start* without an issuer unless
 `WIKI_AUTH_DISABLED` acknowledges it. The whole `/mcp` handler is gated; REST mutations are always
 gated when auth is configured, GETs only under `WIKI_AUTH_READS`. Claims land in the request context
-and surface via `whoami` and in the audit log. **There is no per-agent identity** — every agent
+and surface via `wiki_whoami` and in the audit log. **There is no per-agent identity** — every agent
 sharing a token is indistinguishable, and activity entries carry no author field.
 
 ## 8. Deployment & operations
@@ -571,14 +570,14 @@ Criteria 5 and 6 are not met today.
 | Search — consistency | Fast ranked default, graceful fallback, same default on every surface | partial | `jedwards1230/my-wiki#196` |
 | Lint — mechanical checks | Exactly the machine-checkable subset of `meta/schema.md`, reachable from both surfaces | partial | `jedwards1230/my-wiki#193`, `#195`; the two schema-advertised checks (stale `inbox/`, promotable `note`s) unfiled |
 | Lint — signal quality | `size` skips the `raw/` source tier, whose transcripts are meant to be long | not started | unfiled |
-| Lint — advertised vs real surface | The `lint` tool description promises no tier the product doesn't ship | not started | `jedwards1230/my-wiki#200` |
+| Lint — advertised vs real surface | The `wiki_lint` tool description promises no tier the product doesn't ship | not started | `jedwards1230/my-wiki#200` |
 | Freshness alerting | Dead-man's switch on vault + sync | shipped | — |
 | Webhook dispatch | Signed, debounced, circuit-broken | shipped | — |
 | OIDC auth | Fails closed, group-gated, RFC 9728 | shipped | — |
 | Multi-agent write safety | Opt-in `If-Match` + 409, atomic temp-file-and-rename | **not started** | `jedwards1230/my-wiki#194` |
 | Change provenance | Author/agent on every activity entry, from JWT claims | not started | `jedwards1230/my-wiki#198` |
 | Sync backend abstraction | `sync.backend: obsidian \| git \| none`, all three shippable, each with a stated durability answer (§8) | not started | unfiled |
-| Version history | Optional `GitTracker` + `history`/`diff`/`revert`, write leg gated by `WIKI_SYNC_BACKEND` (§7) | not started | unfiled |
+| Version history | Optional `GitTracker` + `wiki_history`/`wiki_diff`/`wiki_revert`, write leg gated by `WIKI_SYNC_BACKEND` (§7) | not started | unfiled |
 | Backup posture per backend | Velero on the vault PVC by default under `none`; a stated push/read-mostly answer under `git` | not started | unfiled |
 | Search quality | Stemming, stopwords, phrase queries, and a merged re-ranked `engine=all`. Embedding search stays **out** (§6.8) | not started | unfiled |
 | Authenticated by default | OIDC on, `WIKI_AUTH_READS=true`, per-agent subjects — network position becomes defense in depth, not the only control | not started | unfiled |
@@ -633,7 +632,7 @@ Criteria 5 and 6 are not met today.
   page including the auto-generated `index.md` files, which link everything, so `GET /api/lint?check=orphans`
   returns `{"total":0,"errors":0}` on any vault and always will. `size` has the inverse problem — it flags `raw/clippings/`
   verbatim transcripts, which are supposed to be long, drowning the real splitting candidates.
-- **Enabling `sync.backend: git` costs the vault its `revert`** (§7). Two writers to one `.git` is
+- **Enabling `sync.backend: git` costs the vault its `wiki_revert`** (§7). Two writers to one `.git` is
   not a configuration to tune, so the chart refuses it; deployments that want page-level undo
   should choose `none` or `obsidian`.
 
@@ -645,15 +644,15 @@ chosen and why*, not an open question list.
 
 | # | Question | Decision | Where the end state is described |
 |---|---|---|---|
-| 1 | Write-conflict semantics | Optimistic concurrency — a version token from `read`, optional `If-Match` on `write`/`edit`/PUT, 409 on mismatch — **plus** atomic temp-file-and-rename on every write. Opt-in, so omitting the token preserves today's behavior | §6.1, §6.2, §7 · `jedwards1230/my-wiki#194` |
+| 1 | Write-conflict semantics | Optimistic concurrency — a version token from `wiki_read`, optional `If-Match` on `wiki_write`/`wiki_edit`/PUT, 409 on mismatch — **plus** atomic temp-file-and-rename on every write. Opt-in, so omitting the token preserves today's behavior | §6.1, §6.2, §7 · `jedwards1230/my-wiki#194` |
 | 2 | Does lint own the schema, or the schema own lint? | **The schema is authoritative.** The two checks `meta/schema.md` advertises but does not implement (stale `inbox/` files, promotable `note` entries) must be built; any lint rule with no schema clause is a bug | §6.5 · `jedwards1230/my-wiki#193`, `#195` |
 | 3 | Is Obsidian Sync permanent? | **No — the full backend abstraction is the end state:** `sync.backend: obsidian \| git \| none`, all three shippable, each owing its own durability answer. Mostly chart and Dockerfile work, **plus one bounded Go change**: the server reads `WIKI_SYNC_BACKEND` to gate `GitTracker`'s write leg | §8 · §7 |
-| 4 | Git version history | **Optional**, constructed when `.git` exists, exposed as `history` / `diff` / `revert` — bare names, matching every other tool. The write leg is gated on the sync backend, not on `.git` presence | §6.1, §7 |
+| 4 | Git version history | **Optional**, constructed when `.git` exists, exposed as `wiki_history` / `wiki_diff` / `wiki_revert` — prefixed, matching every other tool. The write leg is gated on the sync backend, not on `.git` presence | §6.1, §7 |
 | 5 | Spaces (multi-vault) | **Keep the constraint, build nothing.** Pass the vault as a parameter rather than a process global; file no epic until a second vault exists | §5 |
 
 Decisions 3 and 4 interact — a `git-sync` sidecar and a `GitTracker` auto-committer are two writers
-to one working tree. That interaction is resolved explicitly in §7: auto-commit and `revert` are
-disabled under `sync.backend: git`, while `history` and `diff` stay available under every backend
+to one working tree. That interaction is resolved explicitly in §7: auto-commit and `wiki_revert` are
+disabled under `sync.backend: git`, while `wiki_history` and `wiki_diff` stay available under every backend
 because they only read.
 
 **The enforcement point is the server, not the chart**, and an earlier draft of this document had it

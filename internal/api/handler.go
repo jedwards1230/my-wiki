@@ -46,7 +46,7 @@ func WithPageService(ps *service.PageService) HandlerOption {
 }
 
 // WithInstanceName sets the human-readable instance identifier reported by
-// /api/whoami (parity with the MCP whoami tool). Empty (the default) omits the
+// /api/whoami (parity with the MCP wiki_whoami tool). Empty (the default) omits the
 // field.
 func WithInstanceName(name string) HandlerOption {
 	return func(h *Handler) {

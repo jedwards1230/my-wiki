@@ -37,9 +37,9 @@ func WithPageService(ps *service.PageService) Option {
 }
 
 // WithInstanceName sets a human-readable identifier for this wiki instance
-// (e.g. "work-wiki", "my-wiki"). When set, it is included in the whoami
+// (e.g. "work-wiki", "my-wiki"). When set, it is included in the wiki_whoami
 // tool response so clients can distinguish between multiple wiki instances.
-// When empty (the default), whoami omits the field for backwards compatibility.
+// When empty (the default), wiki_whoami omits the field for backwards compatibility.
 func WithInstanceName(name string) Option {
 	return func(o *options) {
 		o.instanceName = name
@@ -104,7 +104,7 @@ func New(v *vault.Vault, searchSvc *service.SearchService, opts ...Option) *mcp.
 	// clients via the spec-sanctioned "instructions" field of the initialize
 	// response, alongside the original operating-manual guidance.
 	s := mcp.NewServer(impl, &mcp.ServerOptions{
-		Instructions: "Read and edit a wiki backed by an Obsidian vault. The meta/schema resource is available for context. Page create/update/delete/move mutations are auto-logged as compact audit entries — do NOT call activity for individual page changes. Use activity only for narrative summaries of multi-page work sessions or non-page activities (lint, note, migrate).",
+		Instructions: "Read and edit a wiki backed by an Obsidian vault. The meta/schema resource is available for context. Page create/update/delete/move mutations are auto-logged as compact audit entries — do NOT call wiki_activity for individual page changes. Use wiki_activity only for narrative summaries of multi-page work sessions or non-page activities (lint, note, migrate).",
 	})
 
 	logSvc := service.NewLogService(v.Storage)
@@ -239,6 +239,10 @@ func mustOutputSchema[T any]() *jsonschema.Schema {
 	return schema
 }
 
+// registerTools registers every wiki tool. Each name carries the "wiki_" prefix
+// so it stays unique, and says which server it belongs to, behind a gateway that
+// serves several MCP servers from one URL without prefixing. A tool added here
+// also needs an entry in wantTools (server_test.go).
 func registerTools(
 	s *mcp.Server,
 	vaultDir string,
@@ -253,10 +257,10 @@ func registerTools(
 ) {
 	boolPtr := func(b bool) *bool { return &b }
 
-	// --- read: Read a wiki page ---
+	// --- wiki_read: Read a wiki page ---
 	s.AddTool(
 		&mcp.Tool{
-			Name:        "read",
+			Name:        "wiki_read",
 			Description: "Read a wiki page's full markdown content including frontmatter. The .md extension is added automatically if omitted.",
 			Annotations: &mcp.ToolAnnotations{
 				Title:           "Read Page",
@@ -279,10 +283,10 @@ func registerTools(
 		readHandler(pages),
 	)
 
-	// --- write: Create or update a wiki page ---
+	// --- wiki_write: Create or update a wiki page ---
 	s.AddTool(
 		&mcp.Tool{
-			Name:        "write",
+			Name:        "wiki_write",
 			Description: "Create or update a wiki page. Frontmatter is assembled from structured parameters — do NOT embed YAML frontmatter in the content field. If the page exists it is overwritten; if it does not exist it is created.",
 			Annotations: &mcp.ToolAnnotations{
 				Title:           "Write Page",
@@ -330,10 +334,10 @@ func registerTools(
 		writeHandler(pages, lint, vaultDir, notifier),
 	)
 
-	// --- edit: Surgical partial update ---
+	// --- wiki_edit: Surgical partial update ---
 	s.AddTool(
 		&mcp.Tool{
-			Name:        "edit",
+			Name:        "wiki_edit",
 			Description: "Apply targeted find-and-replace edits to an existing wiki page without replacing the entire content. Each operation replaces the first occurrence of 'find' with 'replace'. If any find string is not found, the operation fails with no changes written.",
 			Annotations: &mcp.ToolAnnotations{
 				Title:           "Edit Page",
@@ -368,10 +372,10 @@ func registerTools(
 		editHandler(pages, lint, vaultDir, notifier),
 	)
 
-	// --- list: List pages with optional detail ---
+	// --- wiki_list: List pages with optional detail ---
 	s.AddTool(
 		&mcp.Tool{
-			Name:        "list",
+			Name:        "wiki_list",
 			Description: "List wiki pages (excludes raw/, .obsidian/). With detail=false (default), returns {path, title, has_meta} per page. With detail=true, returns rich entries with {path, title, description, tags} from frontmatter. Use sort_by='modified' with limit to get recently changed pages.",
 			Annotations: &mcp.ToolAnnotations{
 				Title:           "List Pages",
@@ -408,11 +412,11 @@ func registerTools(
 		listHandler(pages, directory),
 	)
 
-	// --- search: Full-text search ---
+	// --- wiki_search: Full-text search ---
 	if searchSvc != nil {
 		s.AddTool(
 			&mcp.Tool{
-				Name:        "search",
+				Name:        "wiki_search",
 				Description: "Full-text search across wiki pages. Matches against title, tags, and content. Returns results ranked by relevance with snippets and timing. Fast by default (in-memory index).",
 				Annotations: &mcp.ToolAnnotations{
 					Title:           "Search Wiki",
@@ -446,10 +450,10 @@ func registerTools(
 		)
 	}
 
-	// --- delete: Remove a page ---
+	// --- wiki_delete: Remove a page ---
 	s.AddTool(
 		&mcp.Tool{
-			Name:        "delete",
+			Name:        "wiki_delete",
 			Description: "Delete a wiki page. Returns an error if the page does not exist. Returns lint warnings about broken wikilinks caused by the deletion.",
 			Annotations: &mcp.ToolAnnotations{
 				Title:           "Delete Page",
@@ -472,10 +476,10 @@ func registerTools(
 		deleteHandler(pages, lint, vaultDir, notifier),
 	)
 
-	// --- move: Rename/relocate a page ---
+	// --- wiki_move: Rename/relocate a page ---
 	s.AddTool(
 		&mcp.Tool{
-			Name:        "move",
+			Name:        "wiki_move",
 			Description: "Rename or relocate a wiki page. Fails if the source does not exist or the destination already exists. Returns lint warnings about broken wikilinks caused by the move.",
 			Annotations: &mcp.ToolAnnotations{
 				Title:           "Move Page",
@@ -502,10 +506,10 @@ func registerTools(
 		moveHandler(pages, lint, vaultDir, notifier),
 	)
 
-	// --- lint: Run vault health checks ---
+	// --- wiki_lint: Run vault health checks ---
 	s.AddTool(
 		&mcp.Tool{
-			Name:        "lint",
+			Name:        "wiki_lint",
 			Description: "Run vault-wide mechanical health checks. Returns issues grouped by check. These are structural/metadata checks only — content-level issues (stale facts, contradictions, outdated references) require manual review or the semantic lint layer.\n\nChecks:\n- frontmatter: required fields (title, tags, date) on wiki pages; skips generated pages\n- tags: validates page tags against the taxonomy in meta/schema; flags unused domains and under-threshold tags\n- links: broken [[wikilinks]] — deduplicates by target, lists all source files per missing page\n- orphans: pages with no inbound wikilinks\n- size: pages exceeding 1000 words\n- log: hash mismatches between meta/log.md index and daily activity files",
 			Annotations: &mcp.ToolAnnotations{
 				Title:           "Lint Vault",
@@ -530,10 +534,10 @@ func registerTools(
 		lintHandler(lint),
 	)
 
-	// --- tags: List all tags in use ---
+	// --- wiki_tags: List all tags in use ---
 	s.AddTool(
 		&mcp.Tool{
-			Name:        "tags",
+			Name:        "wiki_tags",
 			Description: "List all tags used across wiki pages with page counts, sorted by frequency. Use to discover existing tags before creating new pages.",
 			Annotations: &mcp.ToolAnnotations{
 				Title:           "List Tags",
@@ -552,10 +556,10 @@ func registerTools(
 		tagsHandler(tags),
 	)
 
-	// --- whoami: Server identity ---
+	// --- wiki_whoami: Server identity ---
 	s.AddTool(
 		&mcp.Tool{
-			Name:        "whoami",
+			Name:        "wiki_whoami",
 			Description: "Returns server identity: name, version, vault directory, and Go runtime version. Useful for verifying which wiki instance you're connected to.",
 			Annotations: &mcp.ToolAnnotations{
 				Title:           "Server Info",
@@ -574,10 +578,10 @@ func registerTools(
 		whoamiHandler(vaultDir, instanceName),
 	)
 
-	// --- activity: Append to activity log ---
+	// --- wiki_activity: Append to activity log ---
 	s.AddTool(
 		&mcp.Tool{
-			Name:        "activity",
+			Name:        "wiki_activity",
 			Description: "Append a narrative entry to today's activity log. Individual page mutations (create/edit/delete/move) are auto-logged — do NOT duplicate them here. Use this for summaries of multi-page work sessions or non-page activities like lint, note, or migrate.",
 			Annotations: &mcp.ToolAnnotations{
 				Title:           "Log Activity",

@@ -3,8 +3,8 @@
 Connects Claude Code to a my-wiki server and nudges the agent, at most once per
 session, to save durable knowledge it turns up.
 
-- **MCP server** (`.mcp.json`): the wiki's MCP tools (`read`, `write`, `edit`,
-  `search`, …). Set `MY_WIKI_MCP_URL` to your server's `/mcp` endpoint.
+- **MCP server** (`.mcp.json`): the wiki's MCP tools (`wiki_read`,
+  `wiki_write`, `wiki_edit`, `wiki_search`, …). Set `MY_WIKI_MCP_URL` to your server's `/mcp` endpoint.
 - **Wiki-capture Stop hook** (`hooks/`): described below.
 
 ## Wiki-capture hook
@@ -45,9 +45,11 @@ Every check below exits silently, and most cost nothing:
    notification yet. Work that stays pending for longer than
    `WIKI_CAPTURE_PENDING_MAX`, such as a dev server or a long CI watch, stops
    holding the hook back.
-6. **The agent already wrote to the wiki in this window.** Any `write`, `edit`
-   or `move` call to a wiki MCP server counts: `mcp__<server>__wiki-write`,
-   `mcp__my-wiki__edit`, `mcp__plugin_my-wiki_my-wiki__write`, and so on.
+6. **The agent already wrote to the wiki in this window.** Any `wiki_write`,
+   `wiki_edit` or `wiki_move` call counts, whichever MCP server or gateway serves
+   it: `mcp__my-wiki__wiki_edit`, `mcp__<gateway>__wiki_write`, and so on. So do
+   the unprefixed names (`mcp__my-wiki__write`) of servers older than the
+   `wiki_` prefix.
    Pages written earlier in the session are passed to the evaluator as already
    captured, so a later window never flags them again.
 7. The new conversation since the last check is under 300 characters.

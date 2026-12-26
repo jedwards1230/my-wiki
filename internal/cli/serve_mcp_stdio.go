@@ -29,7 +29,7 @@ All logs are written to stderr — stdout is reserved for the JSON-RPC protocol.
 
 // runServeMCPStdio is a thin shim that pre-sets the config for the per-session
 // stdio transport: every optional feature is off. Substring search stays on so
-// the historic stdio behavior — substring `search` tool available, no TF-IDF —
+// the historic stdio behavior — substring `wiki_search` tool available, no TF-IDF —
 // is preserved.
 func runServeMCPStdio(cmd *cobra.Command, _ []string) error {
 	// CRITICAL: stdout is the MCP JSON-RPC pipe. All structured logs must go

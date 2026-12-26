@@ -8,9 +8,9 @@ import (
 )
 
 // ServerInfo describes the running wiki server instance. It is the shared
-// response shape for the REST /api/whoami endpoint and the MCP whoami tool so
+// response shape for the REST /api/whoami endpoint and the MCP wiki_whoami tool so
 // both surfaces report identical identity (parity). It is also the type the MCP
-// whoami tool's outputSchema is generated from. InstanceName and User are
+// wiki_whoami tool's outputSchema is generated from. InstanceName and User are
 // optional and omitted when empty/nil.
 type ServerInfo struct {
 	Name         string    `json:"name"`
