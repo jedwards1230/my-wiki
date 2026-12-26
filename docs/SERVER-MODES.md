@@ -19,13 +19,13 @@ One binary, four runtime surfaces. They share the same vault, services, and MCP 
 | REST API (`/api/*`) | ✅ | ✅ | ❌ | ❌ |
 | Raw file serving (`/raw/*`) | ✅ | ✅ | ❌ | ❌ |
 | MCP transport | ❌ | streamable-http | streamable-http | stdio |
-| MCP tools (read/write/lint/...) | ❌ | ✅ | ✅ | ✅ |
-| `whoami` `instance_name` field | n/a | ✅ | ✅ | ✅ |
+| MCP tools (`wiki_read`/`wiki_write`/`wiki_lint`/...) | ❌ | ✅ | ✅ | ✅ |
+| `wiki_whoami` `instance_name` field | n/a | ✅ | ✅ | ✅ |
 | OIDC auth | ✅ | ✅ | ✅ | ❌ |
 | Webhook dispatch | ✅ | ✅ | ✅ | ❌ |
 | Filesystem watcher (fsnotify) | ✅ | ✅ | ✅ | ❌ |
 | Inbox poll (mtime fallback) | ✅ | ✅ | ✅ | ❌ |
-| Search MCP tool | n/a | ✅ (TF-IDF + substring) | ✅ (substring) | ✅ (substring) |
+| `wiki_search` MCP tool | n/a | ✅ (TF-IDF + substring) | ✅ (substring) | ✅ (substring) |
 | TF-IDF search index | ✅ | ✅ | ❌ | ❌ |
 | Activity auto-logging on mutations | ✅ | ✅ | ✅ | ✅ |
 | Prometheus `/metrics` (unauthenticated) | ✅ | ✅ | ❌ | ❌ |
@@ -72,7 +72,7 @@ In go-sdk v1.7.0 both `initialize` and the new `server/discover` build their cap
 | `--port` (MCP-only HTTP) | ❌ | ❌ | ✅ | ❌ |
 | `--watch` (fsnotify) | ✅ | ✅ | ✅ | ❌ |
 
-`--instance-name` surfaces as `instance_name` in the `whoami` MCP tool, letting agents distinguish my-wiki from work-wiki when both are connected.
+`--instance-name` surfaces as `instance_name` in the `wiki_whoami` MCP tool, letting agents distinguish my-wiki from work-wiki when both are connected.
 
 ## When to pick which
 

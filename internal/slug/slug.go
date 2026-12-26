@@ -3,7 +3,7 @@
 // agent) — owns the final on-disk filename for every page CRUD operation.
 //
 // Callers that round-trip a filename through a lossy channel (an LLM agent
-// retyping a path it read from `list`, a clipper naming a file after a page
+// retyping a path it read from `wiki_list`, a clipper naming a file after a page
 // title) routinely mangle smart punctuation (curly apostrophes), collapse
 // double spaces, or change case. When the mangled path no longer matches the
 // byte sequence on disk, reads/moves/deletes silently 404. Normalizing every

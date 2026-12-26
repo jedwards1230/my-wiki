@@ -23,9 +23,9 @@ package cli
 const EnvVaultDir = "WIKI_VAULT_DIR"
 
 // EnvInstanceName is a human-readable identifier for this wiki instance,
-// surfaced via the `whoami` MCP tool.
+// surfaced via the `wiki_whoami` MCP tool.
 //
-// Default: empty — `whoami` omits the field when unset. Honored uniformly
+// Default: empty — `wiki_whoami` omits the field when unset. Honored uniformly
 // across every MCP-server surface (embedded via `serve --mcp-port`,
 // standalone `serve mcp http`, and `serve mcp stdio`) because it is a root
 // persistent flag.

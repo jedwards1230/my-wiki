@@ -80,16 +80,18 @@ WIKI_MUTATIONS = ("write", "edit", "move")
 def is_wiki_write(tool_name):
     """True for wiki MCP tools that change pages.
 
-    Covers the gateway form (mcp__homelab-gw__wiki-write), a directly
-    configured server (mcp__my-wiki__write) and this plugin's own server
-    (mcp__plugin_my-wiki_my-wiki__edit).
+    The server names its tools wiki_write, wiki_edit, ..., so a prefixed name
+    counts on any server or gateway (mcp__my-wiki__wiki_write,
+    mcp__gateway__wiki_edit). A gateway may add its own prefix and hyphens
+    (mcp__gateway__wiki-wiki-write). The plugin updates separately from the
+    server, so the unprefixed names of older servers still count when the
+    server name says wiki (mcp__my-wiki__write).
     """
     if not tool_name.startswith("mcp__") or "__" not in tool_name[5:]:
         return False
     server, tool = tool_name[5:].rsplit("__", 1)
-    if tool.startswith("wiki-"):
-        return tool[5:] in WIKI_MUTATIONS
-    return tool in WIKI_MUTATIONS and "wiki" in server
+    verb = re.sub(r"^(wiki[-_])+", "", tool)
+    return verb in WIKI_MUTATIONS and (verb != tool or "wiki" in server)
 
 
 # Tool results that mean "this is now running in the background".

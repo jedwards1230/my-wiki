@@ -16,7 +16,7 @@ timezone: "UTC"
 baseURL: ""
 
 # Human-readable identifier for this wiki instance (e.g. "work-wiki"). Surfaced
-# via the whoami MCP tool and as the MCP server's title. Empty = omitted.
+# via the wiki_whoami MCP tool and as the MCP server's title. Empty = omitted.
 instanceName: ""
 
 service:

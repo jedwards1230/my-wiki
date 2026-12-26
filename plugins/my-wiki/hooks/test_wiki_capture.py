@@ -215,7 +215,7 @@ class HookTest(unittest.TestCase):
                 "Wrote it.",
                 10,
                 tools=[
-                    ("toolu_W", "mcp__my-wiki__edit", {"path": "home/homelab/backups"})
+                    ("toolu_W", "mcp__my-wiki__wiki_edit", {"path": "home/homelab/backups"})
                 ],
             ),
             user("Thanks.", 15),
@@ -232,6 +232,11 @@ class HookTest(unittest.TestCase):
 
     def test_wiki_tool_name_forms(self):
         for name in (
+            "mcp__my-wiki__wiki_write",
+            "mcp__plugin_my-wiki_my-wiki__wiki_edit",
+            "mcp__gateway__wiki_move",  # gateway that passes names through
+            "mcp__gateway__wiki-wiki-write",  # gateway that adds its own prefix
+            # Servers older than the wiki_ prefix.
             "mcp__homelab-gw__wiki-write",
             "mcp__homelab-gw__wiki-edit",
             "mcp__my-wiki__write",
@@ -239,6 +244,8 @@ class HookTest(unittest.TestCase):
         ):
             self.assertTrue(wc.is_wiki_write(name), name)
         for name in (
+            "mcp__my-wiki__wiki_read",
+            "mcp__gateway__wiki_search",
             "mcp__homelab-gw__wiki-read",
             "mcp__my-wiki__search",
             "mcp__github__create_or_update_file",

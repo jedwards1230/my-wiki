@@ -91,7 +91,7 @@ func TestInitializeCapabilities(t *testing.T) {
 }
 
 // TestSearchToolDescriptionsFavorIndexEngine locks in the wording change that
-// stops steering callers into the slow substring/all path: the "search" tool
+// stops steering callers into the slow substring/all path: the "wiki_search" tool
 // description must not tell callers to use engine='all', and the "engine"
 // parameter description must document 'index' — not 'substring' — as the
 // default.
@@ -123,13 +123,13 @@ func TestSearchToolDescriptionsFavorIndexEngine(t *testing.T) {
 
 	var searchTool *mcp.Tool
 	for _, tool := range res.Tools {
-		if tool.Name == "search" {
+		if tool.Name == "wiki_search" {
 			searchTool = tool
 			break
 		}
 	}
 	if searchTool == nil {
-		t.Fatal("expected a \"search\" tool to be registered")
+		t.Fatal("expected a \"wiki_search\" tool to be registered")
 	}
 
 	if strings.Contains(searchTool.Description, "engine='all'") {
@@ -157,5 +157,82 @@ func TestSearchToolDescriptionsFavorIndexEngine(t *testing.T) {
 	}
 	if strings.Contains(engineDesc, "'substring' (default") {
 		t.Errorf("engine description should no longer document 'substring' as the default, got: %q", engineDesc)
+	}
+}
+
+// toolAccess is how a tool is annotated: what a client or gateway may assume
+// before letting an agent call it.
+type toolAccess struct{ readOnly, destructive bool }
+
+// wantTools is every tool the server registers and its access class. A gateway
+// in front of this server usually allow-lists tools by name, so a new or
+// renamed tool has to be a deliberate change here.
+var wantTools = map[string]toolAccess{
+	"wiki_activity": {readOnly: false, destructive: false},
+	"wiki_delete":   {readOnly: false, destructive: true},
+	"wiki_edit":     {readOnly: false, destructive: true},
+	"wiki_lint":     {readOnly: true, destructive: false},
+	"wiki_list":     {readOnly: true, destructive: false},
+	"wiki_move":     {readOnly: false, destructive: true},
+	"wiki_read":     {readOnly: true, destructive: false},
+	"wiki_search":   {readOnly: true, destructive: false},
+	"wiki_tags":     {readOnly: true, destructive: false},
+	"wiki_whoami":   {readOnly: true, destructive: false},
+	"wiki_write":    {readOnly: false, destructive: true},
+}
+
+// TestToolNamesAndAccess fails when a registered tool has no entry in
+// wantTools, when an entry has no tool, when the access annotations differ, or
+// when a name lacks the wiki_ prefix that keeps it unique behind a gateway that
+// serves several MCP servers from one URL.
+func TestToolNamesAndAccess(t *testing.T) {
+	v := setupTestVault(t)
+	srv := New(v, service.NewSearchService(search.NewSubstringSearcher(v)))
+
+	ctx := context.Background()
+	serverTransport, clientTransport := mcp.NewInMemoryTransports()
+
+	serverSession, err := srv.Connect(ctx, serverTransport, nil)
+	if err != nil {
+		t.Fatalf("server connect: %v", err)
+	}
+	defer func() { _ = serverSession.Close() }()
+
+	client := mcp.NewClient(&mcp.Implementation{Name: "test-client", Version: "0.0.0"}, nil)
+	clientSession, err := client.Connect(ctx, clientTransport, nil)
+	if err != nil {
+		t.Fatalf("client connect: %v", err)
+	}
+	defer func() { _ = clientSession.Close() }()
+
+	res, err := clientSession.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatalf("ListTools: %v", err)
+	}
+
+	got := make(map[string]bool, len(res.Tools))
+	for _, tool := range res.Tools {
+		got[tool.Name] = true
+		if !strings.HasPrefix(tool.Name, "wiki_") {
+			t.Errorf("tool %q: name must start with \"wiki_\"", tool.Name)
+		}
+		want, ok := wantTools[tool.Name]
+		if !ok {
+			t.Errorf("tool %q is registered but has no entry in wantTools", tool.Name)
+			continue
+		}
+		if tool.Annotations == nil || tool.Annotations.DestructiveHint == nil {
+			t.Errorf("tool %q: readOnlyHint and destructiveHint must be set explicitly", tool.Name)
+			continue
+		}
+		access := toolAccess{readOnly: tool.Annotations.ReadOnlyHint, destructive: *tool.Annotations.DestructiveHint}
+		if access != want {
+			t.Errorf("tool %q: access = %+v, want %+v", tool.Name, access, want)
+		}
+	}
+	for name := range wantTools {
+		if !got[name] {
+			t.Errorf("tool %q is in wantTools but not registered", name)
+		}
 	}
 }

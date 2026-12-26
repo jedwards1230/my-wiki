@@ -394,7 +394,7 @@ func editHandler(svc *service.PageService, lint *service.LintService, vaultDir s
 	}
 }
 
-// ListResponse is the structured response from the list tool. The MCP spec
+// ListResponse is the structured response from the wiki_list tool. The MCP spec
 // requires structuredContent to be a JSON object, so the two underlying array
 // shapes are wrapped here. Exactly one of Pages (simple mode) or Entries
 // (detail mode) is populated per call; the other is omitted. The fallback text

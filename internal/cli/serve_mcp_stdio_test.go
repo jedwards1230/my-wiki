@@ -21,7 +21,7 @@ import (
 // verifies that:
 //  1. stdout contains valid JSON-RPC response framing only (no log garbage)
 //  2. stderr may have logs but is non-fatal
-//  3. tools/list returns the expected tool set including "whoami"
+//  3. tools/list returns the expected tool set including "wiki_whoami"
 //
 // This file is gated by the `integration` build tag. Run with:
 //
@@ -181,7 +181,7 @@ readLoop:
 		t.Fatalf("expected 2 responses, got %d. stderr:\n%s", len(responses), stderrBytes)
 	}
 
-	// Verify the tools/list response (id=2) includes the whoami tool.
+	// Verify the tools/list response (id=2) includes the wiki_whoami tool.
 	listResp, ok := responses[2]
 	if !ok {
 		t.Fatalf("missing response for tools/list (id=2); got ids=%v\nstderr:\n%s", responseIDs(responses), stderrBytes)
@@ -201,13 +201,13 @@ readLoop:
 		if !ok {
 			continue
 		}
-		if tool["name"] == "whoami" {
+		if tool["name"] == "wiki_whoami" {
 			foundWhoami = true
 			break
 		}
 	}
 	if !foundWhoami {
-		t.Errorf("expected whoami tool in tools/list response, got %d tools", len(tools))
+		t.Errorf("expected wiki_whoami tool in tools/list response, got %d tools", len(tools))
 	}
 }
 
