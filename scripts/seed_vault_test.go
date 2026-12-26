@@ -71,6 +71,14 @@ func TestSeedVaultRefusesFoldersItDidNotCreate(t *testing.T) {
 			mkdir(t, filepath.Join(v, ".obsidian"))
 			return v, filepath.Join(v, ".obsidian")
 		}, "no .seed-vault marker"},
+		{"marker is a symlink", func(t *testing.T, root, _ string) (string, string) {
+			v := mkdir(t, filepath.Join(root, "vault"))
+			write(t, filepath.Join(v, "note.md"), "mine")
+			if err := os.Symlink("note.md", filepath.Join(v, ".seed-vault")); err != nil {
+				t.Fatal(err)
+			}
+			return v, filepath.Join(v, "note.md")
+		}, "no .seed-vault marker"},
 		{"symlink to a seeded folder", func(t *testing.T, root, home string) (string, string) {
 			v := filepath.Join(root, "seeded")
 			if out, err := seed(t, home, root, v); err != nil {
@@ -115,29 +123,43 @@ func TestSeedVaultRefusesFoldersItDidNotCreate(t *testing.T) {
 	}
 }
 
-func TestSeedVaultSeedsAndReseeds(t *testing.T) {
-	for _, name := range []string{"missing folder", "empty folder"} {
-		t.Run(name, func(t *testing.T) {
-			root := t.TempDir()
-			home := mkdir(t, filepath.Join(root, "home"))
-			vault := filepath.Join(root, "vault")
-			if name == "empty folder" {
-				mkdir(t, vault)
-			}
-			if out, err := seed(t, home, root, vault); err != nil {
-				t.Fatalf("first run: %v\n%s", err, out)
-			}
-			stale := filepath.Join(vault, "stale.md")
-			write(t, stale, "left over")
-			if out, err := seed(t, home, root, vault); err != nil {
-				t.Fatalf("second run: %v\n%s", err, out)
-			}
-			if exists(stale) {
-				t.Error("a reseed kept a stale file")
-			}
-			if !exists(filepath.Join(vault, "index.md")) {
-				t.Error("index.md was not seeded")
-			}
-		})
+func TestSeedVaultReseedsFolderItCreated(t *testing.T) {
+	root := t.TempDir()
+	home := mkdir(t, filepath.Join(root, "home"))
+	vault := filepath.Join(root, "vault")
+	if out, err := seed(t, home, root, vault); err != nil {
+		t.Fatalf("first run: %v\n%s", err, out)
+	}
+	stale := filepath.Join(vault, "stale.md")
+	write(t, stale, "left over")
+	if out, err := seed(t, home, root, vault); err != nil {
+		t.Fatalf("second run: %v\n%s", err, out)
+	}
+	if exists(stale) {
+		t.Error("a reseed kept a stale file")
+	}
+	if !exists(filepath.Join(vault, "index.md")) {
+		t.Error("index.md was not seeded")
+	}
+}
+
+// The script didn't create this folder, so it may become someone's vault later.
+func TestSeedVaultSeedsExistingEmptyFolderOnce(t *testing.T) {
+	root := t.TempDir()
+	home := mkdir(t, filepath.Join(root, "home"))
+	vault := mkdir(t, filepath.Join(root, "vault"))
+	if out, err := seed(t, home, root, vault); err != nil {
+		t.Fatalf("first run: %v\n%s", err, out)
+	}
+	if !exists(filepath.Join(vault, "index.md")) {
+		t.Error("index.md was not seeded")
+	}
+	note := filepath.Join(vault, "note.md")
+	write(t, note, "mine")
+	if out, err := seed(t, home, root, vault); err == nil {
+		t.Errorf("second run was accepted:\n%s", out)
+	}
+	if !exists(note) {
+		t.Error("note.md was deleted")
 	}
 }

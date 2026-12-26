@@ -8,9 +8,10 @@
 # output is deterministic. It only ever touches the target dir (default
 # /tmp/wiki-test-vault) — zero side effects elsewhere.
 #
-# It clears a folder only if a previous run left its marker file (.seed-vault)
-# there. Any other non-empty folder is refused, so a mistyped path can't wipe a
-# real vault. Missing and empty folders are fine.
+# It clears a folder only if it created that folder, which it records in a marker
+# file (.seed-vault). Any other non-empty folder is refused, so a mistyped path
+# can't wipe a real vault. An existing empty folder is seeded but not marked, so
+# running again on it is refused.
 #
 # Coverage map (one feature per page where practical):
 #   index.md                     root folder-index → "/"  + intro callout
@@ -77,23 +78,26 @@ refuse() {
 
 # --- (re)create the vault --------------------------------------------------
 [[ ! -L "$VAULT" ]] || refuse "it is a symlink"
+ours=1 # did this script create the folder?
 if [[ -e "$VAULT" ]]; then
 	[[ -d "$VAULT" ]] || refuse "it is not a folder"
 	real="$(cd "$VAULT" && pwd -P)"
-	# Refused even when empty: once marked, a later run would clear them.
 	[[ "$real" != / ]] || refuse "it is the filesystem root"
 	if [[ -n "${HOME:-}" && -d "$HOME" ]]; then
 		[[ "$real" != "$(cd "$HOME" && pwd -P)" ]] || refuse "it is your home folder"
 	fi
 	entries="$(ls -A "$VAULT")" # a separate statement, so an unreadable folder aborts
-	if [[ -n "$entries" && ! -f "$VAULT/$MARKER" ]]; then
-		refuse "it has files in it and no $MARKER marker, so this script didn't create it"
+	if [[ ! -f "$VAULT/$MARKER" || -L "$VAULT/$MARKER" ]]; then
+		[[ -z "$entries" ]] || refuse "it has files in it and no $MARKER marker, so this script didn't create it"
+		ours=0
 	fi
 fi
 mkdir -p "$VAULT"
-find "$VAULT" -mindepth 1 -delete
-# Written first, so a run that is interrupted can still be repeated.
-echo "Test fixture. Running scripts/seed-vault.sh on this folder again deletes everything in it." >"$VAULT/$MARKER"
+if ((ours)); then
+	find "$VAULT" -mindepth 1 -delete
+	# Written first, so a run that is interrupted can still be repeated.
+	echo "Test fixture. Running scripts/seed-vault.sh on this folder again deletes everything in it." >"$VAULT/$MARKER"
+fi
 
 # ---------------------------------------------------------------------------
 # Root index — folder index served at "/"
