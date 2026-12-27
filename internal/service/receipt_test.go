@@ -146,6 +146,7 @@ func TestChangesRefusesWhatItCannotProve(t *testing.T) {
 		"wrong order":                  {[]PastEdit{second, first}, ErrPageChanged},
 		"the same edit twice":          {[]PastEdit{second, second}, ErrReceipt},
 		"earlier text that is made up": {[]PastEdit{first, other(second, "monthly", "daily")}, ErrReceipt},
+		"the same, in a lone edit":     {[]PastEdit{other(second, "monthly", "daily")}, ErrReceipt},
 		"new text that is made up":     {[]PastEdit{first, other(second, "weekly", "hourly")}, ErrReceipt},
 		"another operation count":      {[]PastEdit{{Operations: append(second.Operations, second.Operations...), Receipt: second.Receipt}}, ErrReceipt},
 		"no receipt":                   {[]PastEdit{{Operations: second.Operations}}, ErrReceipt},
@@ -155,6 +156,10 @@ func TestChangesRefusesWhatItCannotProve(t *testing.T) {
 		if _, err := svc.Changes("x", tc.edits); !errors.Is(err, tc.want) {
 			t.Errorf("%s: err = %v, want %v", name, err, tc.want)
 		}
+	}
+	third := patch(t, svc, "Open", "Check")
+	if _, err := svc.Changes("x", []PastEdit{first, third}); err == nil || !strings.Contains(err.Error(), "edits 0 and 1 are not consecutive") {
+		t.Errorf("an edit left out: %v", err)
 	}
 	if _, err := svc.Changes("x", nil); err == nil {
 		t.Error("no edits: no error")
@@ -166,7 +171,7 @@ func TestChangesRefusesWhatItCannotProve(t *testing.T) {
 	if err := svc.Write("x.md", receiptFront+"Someone else wrote this.\n"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Changes("x", []PastEdit{first, second}); !errors.Is(err, ErrPageChanged) {
+	if _, err := svc.Changes("x", []PastEdit{first, second, third}); !errors.Is(err, ErrPageChanged) {
 		t.Errorf("after another write: %v", err)
 	}
 }
