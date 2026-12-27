@@ -175,6 +175,14 @@ type ValidationError struct {
 
 func (e *ValidationError) Error() string { return e.Message }
 
+// FindError is returned when a find string of an edit is missing from the page,
+// or occurs more than once where it has to be unique.
+type FindError struct {
+	Message string
+}
+
+func (e *FindError) Error() string { return e.Message }
+
 // dateRe matches YYYY-MM-DD format.
 var dateRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 
@@ -425,10 +433,10 @@ func (s *PageService) Patch(relPath string, ops []PatchOp, unchangedSince string
 	for i, op := range ops {
 		at := strings.Index(content, op.Find)
 		if at < 0 {
-			return nil, fmt.Errorf("patch op %d: find string not found in %s", i, relPath)
+			return nil, &FindError{Message: fmt.Sprintf("patch op %d: find string not found in %s", i, relPath)}
 		}
 		if n := strings.Count(content, op.Find); op.Unique && n > 1 {
-			return nil, fmt.Errorf("patch op %d: find string occurs %d times in %s, want once", i, n, relPath)
+			return nil, &FindError{Message: fmt.Sprintf("patch op %d: find string occurs %d times in %s, want once", i, n, relPath)}
 		}
 		rec.at = append(rec.at, at)
 		content = content[:at] + *op.Replace + content[at+len(op.Find):]

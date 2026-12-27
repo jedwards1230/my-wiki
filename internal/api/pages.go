@@ -113,7 +113,14 @@ func (h *Handler) handlePagePatch(w http.ResponseWriter, r *http.Request) {
 	result, err := h.pages.Patch(path, body.Operations, body.UnchangedSince)
 	if err != nil {
 		msg := err.Error()
+		var ve *service.ValidationError
+		var fe *service.FindError
 		switch {
+		// The typed errors come first: their messages can quote the page.
+		case errors.As(err, &ve):
+			writeError(w, http.StatusBadRequest, msg)
+		case errors.As(err, &fe):
+			writeError(w, http.StatusUnprocessableEntity, msg)
 		case errors.Is(err, service.ErrPathDenied):
 			writeError(w, http.StatusNotFound, msg)
 		case strings.Contains(msg, "page not found"):
@@ -126,8 +133,6 @@ func (h *Handler) handlePagePatch(w http.ResponseWriter, r *http.Request) {
 			strings.Contains(msg, "must be non-empty"),
 			strings.Contains(msg, "must be provided"):
 			writeError(w, http.StatusBadRequest, msg)
-		case strings.Contains(msg, "find string"): // not found, or not unique
-			writeError(w, http.StatusUnprocessableEntity, msg)
 		default:
 			writeError(w, http.StatusInternalServerError, msg)
 		}

@@ -354,6 +354,24 @@ func TestPagePatchEndpointPreconditions(t *testing.T) {
 	}
 }
 
+// An edit that would break the page's frontmatter is the caller's mistake, also
+// when the text it quotes looks like another error.
+func TestPagePatchEndpointInvalidPage(t *testing.T) {
+	mux, _ := setupTestMux(t)
+	for _, op := range []string{
+		`{"find":"---\n","replace":""}`,
+		`{"find":"date: ","replace":"date: find string "}`,
+		`{"find":"date: ","replace":"date: page not found "}`,
+	} {
+		r := httptest.NewRequest(http.MethodPatch, "/api/pages/project/alpha.md", strings.NewReader(`{"operations":[`+op+`]}`))
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != http.StatusBadRequest {
+			t.Errorf("%s: %d %s, want 400", op, w.Code, w.Body)
+		}
+	}
+}
+
 // TestPagePatchEndpointOmittedReplace verifies that omitting the "replace" key
 // is rejected with a 4xx and leaves the page unchanged (a missing key must not
 // be treated as an empty-string delete).

@@ -93,6 +93,21 @@ func TestShowEditsMarksWhatChanged(t *testing.T) {
 			`[{"t":"p","c":[{"t":"strong","c":["Date"]}," ",{"t":"was","c":["2026-03-14"]}," ",{"t":"now","c":["2026-04-01"]}]}]`,
 		},
 		{
+			"all of the text", "Only this.", "Only this.", "",
+			"removed", "",
+			`[{"t":"p","c":[{"t":"was","c":["Only this."]}]}]`,
+		},
+		{
+			"the only section", "## Notes\n\nOnly this.\n", "## Notes\n\nOnly this.\n", "",
+			"removed", "Notes",
+			`[{"t":"h2","c":[{"t":"was","c":["Notes"]}]},{"t":"p","c":[{"t":"was","c":["Only this."]}]}]`,
+		},
+		{
+			"the first text of an empty page", "", "date: 2026-03-14\n---\n", "date: 2026-03-14\n---\n\nNew.\n",
+			"added", "",
+			`[{"t":"p","c":[{"t":"now","c":["New."]}]}]`,
+		},
+		{
 			"something that can't be seen on the page", "Text.\n\n<!-- a -->\n", "<!-- a -->", "<!-- b -->",
 			"changed", "",
 			`[{"t":"pre","c":[{"t":"code","c":["Text.\n\n",{"t":"was","c":["<!-- a -->\n"]},{"t":"now","c":["<!-- b -->\n"]},"\n"]}]}]`,

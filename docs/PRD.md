@@ -189,7 +189,7 @@ instance.
 | `GET /api/pages/{path...}` | `{path, content}`; 404 on miss or denied prefix |
 | `GET /api/pages` | `?prefix`, `?sort_by`, `?limit` |
 | `PUT /api/pages/{path...}` | Body = raw markdown, **10 MB cap** (413). 400 on frontmatter validation failure. *End state:* honors `If-Match`, **409** on a stale token |
-| `PATCH /api/pages/{path...}` | `{operations:[{find,replace,unique}],unchanged_since}`, returns a `receipt`; **422** when a `find` misses or isn't unique, **409** when the page changed since `unchanged_since` |
+| `PATCH /api/pages/{path...}` | `{operations:[{find,replace,unique}],unchanged_since}`, returns a `receipt`; **400** when the result isn't a valid page, **422** when a `find` misses or isn't unique, **409** when the page changed since `unchanged_since` |
 | `DELETE /api/pages/{path...}` | |
 | `GET /api/search` | `q` (≥2), `limit` (20), `engine`; **501** if search unconfigured |
 | `GET /api/lint` | `?check=` — accepts `clippings` and `stub` in addition to the MCP enum |

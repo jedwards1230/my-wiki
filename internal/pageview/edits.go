@@ -138,9 +138,11 @@ func (c *Change) compare(earlier, page *Page, was, now string) {
 	}
 	c.Nodes = append(details, diffBlocks(old, fresh)...)
 
-	block := b[max(steps[first].b, 0)]
-	if steps[first].b < 0 {
-		block = a[steps[first].a]
+	var block block
+	if at := steps[first]; at.b >= 0 {
+		block = b[at.b]
+	} else {
+		block = a[at.a]
 	}
 	c.Section = block.section
 	c.Whole = block.heading && ((c.Kind == "removed" && len(fresh) == 0) || (c.Kind == "added" && len(old) == 0))
