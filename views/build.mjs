@@ -17,6 +17,9 @@ for (const file of readdirSync(root).filter((name) => name.endsWith(".html"))) {
     plugins: [viteSingleFile()],
     build: {
       target: "es2022",
+      // New enough for light-dark(). For older browsers it is rewritten to follow
+      // the computer's setting instead of the theme the client asks for.
+      cssTarget: ["chrome123", "firefox120", "safari17.5"],
       watch,
       rollupOptions: { input: path.join(root, file) },
       outDir: path.join(root, "../internal/mcpserver/views"),

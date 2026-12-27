@@ -36,9 +36,10 @@ func TestHTMLOverrideDir(t *testing.T) {
 	}
 }
 
-// TestBuildsAreSelfContained keeps out what a client's frame breaks: files loaded
-// from elsewhere, and viewport heights, which grow with the frame they size.
-func TestBuildsAreSelfContained(t *testing.T) {
+// TestBuildsSuitAClientFrame keeps out what a client's frame breaks: files loaded
+// from elsewhere, viewport heights, which grow with the frame they size, and
+// colours that ignore the client's theme.
+func TestBuildsSuitAClientFrame(t *testing.T) {
 	external := regexp.MustCompile(`(?i)<(script|link|img)[^>]+(src|href)=`)
 	viewportHeight := regexp.MustCompile(`[0-9](vh|svh|lvh|dvh|vmin|vmax|vb)\b`)
 	style := regexp.MustCompile(`(?s)<style.*?</style>`)
@@ -61,6 +62,11 @@ func TestBuildsAreSelfContained(t *testing.T) {
 		}
 		if m := viewportHeight.FindString(css); m != "" {
 			t.Errorf("%s uses a viewport height (%s)", name, m)
+		}
+		// For older browsers the build rewrites light-dark() into rules that
+		// follow the computer's setting, not the theme the client asks for.
+		if !strings.Contains(css, "light-dark(") || strings.Contains(css, "lightningcss-light") {
+			t.Errorf("%s: light-dark() was rewritten; is cssTarget in views/build.mjs too old?", name)
 		}
 	}
 }
