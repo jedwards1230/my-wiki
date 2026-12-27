@@ -22,7 +22,8 @@ type Node struct {
 
 // Element is a Node that isn't text. Tag is one of plainTags or one of the kinds
 // this package makes up: "a", "note" (a callout or an embedded page), "file" (an
-// image or other media the app can't load) and "task" (a checkbox).
+// image or other media the app can't load), "task" (a checkbox), and "was" and
+// "now" (text an edit removed and added, see diff.go).
 type Element struct {
 	Tag  string `json:"t"`
 	Kids []Node `json:"c,omitempty"`
@@ -49,6 +50,8 @@ type Element struct {
 	// Find and Replace are the wiki_edit operation that toggles a task.
 	Find    string `json:"find,omitempty"`
 	Replace string `json:"replace,omitempty"`
+
+	embed bool // a note that is another page, embedded in this one
 }
 
 // MarshalJSON implements json.Marshaler.
@@ -204,7 +207,7 @@ func (b *builder) convert(n *html.Node, pre bool) []Node {
 			b.embedded++
 			kids := b.kids(n, false)
 			b.embedded--
-			return b.element(n, Element{Tag: "note", Kids: kids})
+			return b.element(n, Element{Tag: "note", Kids: kids, embed: true})
 		case hasClass(n, "callout") && n.Data == "div":
 			e := Element{Tag: "note"}
 			for c := n.FirstChild; c != nil; c = c.NextSibling {

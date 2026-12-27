@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { setImmediate as settle } from "node:timers/promises";
 import type { Host } from "../shared/host.ts";
 import { useDom } from "../shared/testdom.ts";
-import type { Page, PageNode } from "./page.ts";
+import type { Page, PageNode } from "../shared/page.ts";
 import { reader as build } from "./reader.ts";
 
 useDom();
@@ -69,7 +69,7 @@ test("a page that won't open leaves the reader where they were", async () => {
   follow(card, "b");
   await answer("b");
   assert.equal(title(card), "A");
-  assert.equal(toast(card), "Couldn't open b: not found");
+  assert.equal(toast(card), "This page couldn't be opened.");
   assert.equal(card.hasAttribute("aria-busy"), false);
 });
 
@@ -100,7 +100,7 @@ test("a box that couldn't be saved goes back to how it was", async () => {
   await settle();
   assert.equal(card.querySelector("input")!.checked, false);
   assert.equal(card.querySelector("input")!.disabled, false);
-  assert.equal(toast(card), "Not saved: declined");
+  assert.equal(toast(card), "Not saved.");
 });
 
 test("without tool calls the page is still readable", () => {
@@ -181,5 +181,5 @@ test("a box on a page that changed meanwhile shows the page as it is now", async
   card.querySelector("input")!.click();
   await settle();
   assert.equal(card.querySelector(".prose")!.textContent, "New text");
-  assert.match(toast(card)!, /^Not saved: the page had changed/);
+  assert.match(toast(card)!, /^Not saved. The page had changed/);
 });

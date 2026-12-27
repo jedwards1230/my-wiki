@@ -2,9 +2,11 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/jedwards1230/my-wiki/internal/mcpserver/views"
 	"github.com/jedwards1230/my-wiki/internal/pageview"
+	"github.com/jedwards1230/my-wiki/internal/service"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -17,6 +19,18 @@ var readApp = app{
 	name:        "read",
 	title:       "Read a wiki page",
 	description: "Shows one wiki page and follows its links in place.",
+}
+
+var reviewApp = app{
+	name:        "review",
+	title:       "See what an edit changed",
+	description: "Shows what an edit changed on a wiki page and undoes any of it.",
+}
+
+var linksApp = app{
+	name:        "links",
+	title:       "See what connects to a page",
+	description: "Shows which wiki pages link to a page, in which sentence, and where it leads.",
 }
 
 func (a app) uri() string { return "ui://my-wiki/" + a.name }
@@ -70,5 +84,45 @@ func showHandler(svc *pageview.Service) mcp.ToolHandler {
 			return errorResult(err.Error()), nil
 		}
 		return structuredResult(page, markdown), nil
+	}
+}
+
+// showEditsHandler returns what earlier edits changed, for the review app.
+func showEditsHandler(svc *pageview.Service) mcp.ToolHandler {
+	return func(_ context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		var args struct {
+			Path  string             `json:"path"`
+			Edits []service.PastEdit `json:"edits"`
+		}
+		if err := json.Unmarshal(req.Params.Arguments, &args); err != nil {
+			return errorResult(err.Error()), nil
+		}
+		if args.Path == "" {
+			return errorResult("path is required"), nil
+		}
+		edits, text, err := svc.ShowEdits(args.Path, args.Edits)
+		if err != nil {
+			return errorResult(err.Error()), nil
+		}
+		return structuredResult(edits, text), nil
+	}
+}
+
+// showLinksHandler returns the links to and from a page, for the links app.
+func showLinksHandler(svc *pageview.Service) mcp.ToolHandler {
+	return func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		args, err := unmarshalArgs(req)
+		if err != nil {
+			return errorResult(err.Error()), nil
+		}
+		path := getStringArg(args, "path")
+		if path == "" {
+			return errorResult("path is required"), nil
+		}
+		links, text, err := svc.ShowLinks(ctx, path)
+		if err != nil {
+			return errorResult(err.Error()), nil
+		}
+		return structuredResult(links, text), nil
 	}
 }

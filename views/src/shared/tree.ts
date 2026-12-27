@@ -1,11 +1,11 @@
-import { el, icon, type Kid } from "../shared/dom.ts";
+import { el, icon, type Kid } from "./dom.ts";
 import type { PageElement, PageNode } from "./page.ts";
 
 /** What the nodes of a page can do. A missing action draws plain text instead. */
 export interface Actions {
   open?(page: string, hash?: string): void;
-  jump(hash: string): void;
-  missing(name: string): void;
+  jump?(hash: string): void;
+  missing?(name: string): void;
   link?(url: string): void;
   tick?(task: PageElement, box: HTMLInputElement): void;
 }
@@ -42,6 +42,10 @@ function drawElement(node: PageElement, actions: Actions): Kid[] {
       return [file(node, actions)];
     case "note":
       return [el("aside", {}, node.name && el("strong", {}, node.name), ...kids())];
+    case "was": // what an edit removed and added, see internal/pageview/diff.go
+      return [el("del", { class: "was" }, ...kids())];
+    case "now":
+      return [el("ins", { class: "now" }, ...kids())];
     case "task":
       return [checkbox(node, "", actions)];
     case "li":
@@ -83,13 +87,15 @@ function drawElement(node: PageElement, actions: Actions): Kid[] {
 function link(node: PageElement, kids: Kid[], actions: Actions): HTMLElement {
   const { page, hash, href } = node;
   if (node.missing) {
-    return pressable("wl gone", "Not written yet", kids, (self) => actions.missing(self.textContent ?? ""));
+    const missing = actions.missing;
+    if (missing) return pressable("wl gone", "Not written yet", kids, (self) => missing(self.textContent ?? ""));
   }
   if (page) {
     const open = actions.open;
     if (open) return pressable("wl", null, kids, () => open(page, hash));
   } else if (hash) {
-    return pressable("wl", null, kids, () => actions.jump(hash));
+    const jump = actions.jump;
+    if (jump) return pressable("wl", null, kids, () => jump(hash));
   } else if (href && SAFE_LINK.test(href)) {
     const go = actions.link;
     if (go) return pressable("wl", href, kids, () => go(href));

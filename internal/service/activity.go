@@ -39,6 +39,14 @@ func metaLogIndexPath() string {
 	return filepath.Join("meta", "log.md")
 }
 
+// IsActivityLog reports whether the page at relPath (vault-relative, with the .md
+// extension) is one the activity log writes, not a person.
+func IsActivityLog(relPath string) bool {
+	relPath = filepath.ToSlash(relPath)
+	return relPath == filepath.ToSlash(metaLogIndexPath()) ||
+		strings.HasPrefix(relPath, filepath.ToSlash(metaActivityDir())+"/")
+}
+
 // shortHash returns the first 6 hex chars of the SHA-256 of data — the digest
 // stamped on each log-index line to detect activity-file drift.
 func shortHash(data []byte) string {

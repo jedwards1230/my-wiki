@@ -168,18 +168,20 @@ type toolAccess struct{ readOnly, destructive bool }
 // in front of this server usually allow-lists tools by name, so a new or
 // renamed tool has to be a deliberate change here.
 var wantTools = map[string]toolAccess{
-	"wiki_activity": {readOnly: false, destructive: false},
-	"wiki_delete":   {readOnly: false, destructive: true},
-	"wiki_edit":     {readOnly: false, destructive: true},
-	"wiki_lint":     {readOnly: true, destructive: false},
-	"wiki_list":     {readOnly: true, destructive: false},
-	"wiki_move":     {readOnly: false, destructive: true},
-	"wiki_read":     {readOnly: true, destructive: false},
-	"wiki_search":   {readOnly: true, destructive: false},
-	"wiki_show":     {readOnly: true, destructive: false},
-	"wiki_tags":     {readOnly: true, destructive: false},
-	"wiki_whoami":   {readOnly: true, destructive: false},
-	"wiki_write":    {readOnly: false, destructive: true},
+	"wiki_activity":   {readOnly: false, destructive: false},
+	"wiki_delete":     {readOnly: false, destructive: true},
+	"wiki_edit":       {readOnly: false, destructive: true},
+	"wiki_lint":       {readOnly: true, destructive: false},
+	"wiki_list":       {readOnly: true, destructive: false},
+	"wiki_move":       {readOnly: false, destructive: true},
+	"wiki_read":       {readOnly: true, destructive: false},
+	"wiki_search":     {readOnly: true, destructive: false},
+	"wiki_show":       {readOnly: true, destructive: false},
+	"wiki_show_edits": {readOnly: true, destructive: false},
+	"wiki_show_links": {readOnly: true, destructive: false},
+	"wiki_tags":       {readOnly: true, destructive: false},
+	"wiki_whoami":     {readOnly: true, destructive: false},
+	"wiki_write":      {readOnly: false, destructive: true},
 }
 
 // TestToolNamesAndAccess fails when a registered tool has no entry in

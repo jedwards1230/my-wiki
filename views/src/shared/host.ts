@@ -19,9 +19,9 @@ export interface Handlers {
   /** The tool was called with these arguments; its result comes later. */
   input(args: Record<string, unknown>): void;
   result(result: ToolResult, host: Host): void;
-  cancelled(reason: string | undefined): void;
-  /** Something failed outside a tool call. Show it, never an empty frame. */
-  failed(message: string): void;
+  /** Something to say instead of a result: the call was stopped, or there is no
+   * connection to the chat. */
+  stopped(message: string): void;
 }
 
 /** Connects an app to its client. */
@@ -31,7 +31,7 @@ export async function connect(name: string, handlers: Handlers): Promise<void> {
   // Everything is registered before connecting, or an early message is lost.
   app.ontoolinput = (params) => handlers.input(params.arguments ?? {});
   app.ontoolresult = (result) => handlers.result(result as ToolResult, hostOf(app));
-  app.ontoolcancelled = (params) => handlers.cancelled(params.reason);
+  app.ontoolcancelled = () => handlers.stopped("This was stopped before it finished.");
   app.onhostcontextchanged = applyContext;
   app.onerror = (err) => console.error(name, err);
   app.onteardown = async () => ({});
@@ -40,7 +40,8 @@ export async function connect(name: string, handlers: Handlers): Promise<void> {
     await app.connect();
     applyContext(app.getHostContext() ?? {});
   } catch (err) {
-    handlers.failed(message(err));
+    console.error(name, err);
+    handlers.stopped("This couldn't connect to the chat.");
   }
 }
 
@@ -79,8 +80,4 @@ function applyContext(ctx: McpUiHostContext): void {
     if (height) root.style.setProperty("--host-height", `${height}px`);
     else root.style.removeProperty("--host-height");
   }
-}
-
-export function message(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }

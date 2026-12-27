@@ -242,13 +242,14 @@ paths:
               schema:
                 type: object
                 properties:
-                  data: { $ref: "#/components/schemas/PageContent" }
+                  data: { $ref: "#/components/schemas/PatchedPage" }
                   warnings:
                     type: array
                     items: { $ref: "#/components/schemas/LintIssue" }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }
         "500": { $ref: "#/components/responses/Error" }
 
@@ -486,6 +487,14 @@ components:
           type: string
           description: RFC 3339 timestamp; present only when sort_by=modified.
       required: [path, has_meta]
+    PatchedPage:
+      type: object
+      properties:
+        path: { type: string }
+        content: { type: string }
+        receipt:
+          type: string
+          description: Identifies the page before and after this patch. Pass it as `unchanged_since` to a later patch.
     PatchRequest:
       type: object
       properties:
@@ -493,6 +502,9 @@ components:
           type: array
           minItems: 1
           items: { $ref: "#/components/schemas/PatchOp" }
+        unchanged_since:
+          type: string
+          description: Receipt from an earlier patch of this page. Fails with 409 unless the page is still exactly as that patch left it.
       required: [operations]
     PatchOp:
       type: object

@@ -381,7 +381,7 @@ func editHandler(svc *service.PageService, lint *service.LintService, vaultDir s
 			return errorResult("operations is required and must not be empty"), nil
 		}
 
-		content, err := svc.Patch(path, ops)
+		edit, err := svc.Patch(path, ops, getStringArg(args, "unchanged_since"))
 		if err != nil {
 			return errorResult(err.Error()), nil
 		}
@@ -390,7 +390,11 @@ func editHandler(svc *service.PageService, lint *service.LintService, vaultDir s
 		mcpLog(ctx, logLevelInfo, "vault", map[string]any{
 			"action": "edit", "path": path, "operations": len(ops),
 		})
-		return resultWithLintWarnings(ctx, content, lint.LintPage(path)), nil
+		result := resultWithLintWarnings(ctx, edit.Content, lint.LintPage(path))
+		result.Content = append(result.Content, &mcp.TextContent{
+			Text: "Receipt: " + edit.Receipt + "\nIf the user wants to see what this edit changed, pass the receipt and the same operations to wiki_show_edits.",
+		})
+		return result, nil
 	}
 }
 

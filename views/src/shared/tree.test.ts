@@ -1,16 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { useDom } from "../shared/testdom.ts";
+import { useDom } from "./testdom.ts";
 import type { PageNode } from "./page.ts";
 import { draw, type Actions } from "./tree.ts";
 
 useDom();
 
-const none: Actions = { jump() {}, missing() {} };
-
-function render(nodes: PageNode[], actions: Partial<Actions> = {}): HTMLElement {
+function render(nodes: PageNode[], actions: Actions = {}): HTMLElement {
   const root = document.createElement("div");
-  root.append(...(draw(nodes, { ...none, ...actions }) as Node[]));
+  root.append(...(draw(nodes, actions) as Node[]));
   return root;
 }
 

@@ -141,7 +141,9 @@ aliases. A federating gateway may still add a prefix of its own. Every failure i
 | `wiki_read` | Fetch a page verbatim | `path`* | `.md` appended if omitted. Returns raw file text incl. frontmatter. |
 | `wiki_show` | Show a page to the user | `path`* | Same text and same access rules as `wiki_read`, plus the page as structured data for the `read` app, which clients with MCP Apps draw in the chat. Separate from `wiki_read` because agents call that constantly, and each call would open a page. The app follows links by calling `wiki_show` and ticks tasks through `wiki_edit`. |
 | `wiki_write` | Create or overwrite | `path`*, `title`*, `tags`*, `content`*, `date`, `description`, `extra_frontmatter` | Frontmatter is **assembled from structured params** — agents must not embed YAML in `content`. Filename slugified server-side. No existence check: last write wins. Returns lint warnings for the page. |
-| `wiki_edit` | Targeted find/replace | `path`*, `operations`* `[{find*, replace*, unique}]` | All-or-nothing: a missing `find` aborts before any write. Replaces first occurrence per op; with `unique`, a second occurrence aborts instead. Returns the full new content + lint warnings. |
+| `wiki_edit` | Targeted find/replace | `path`*, `operations`* `[{find*, replace*, unique}]`, `unchanged_since` | All-or-nothing: a missing `find` aborts before any write. Replaces first occurrence per op; with `unique`, a second occurrence aborts instead. Returns the full new content + lint warnings + a **receipt**: digests of the page before and after, and where each op landed. `unchanged_since` takes the receipt of an earlier edit and aborts unless the page is still exactly as that edit left it. |
+| `wiki_show_edits` | Show the user what edits changed | `path`*, `edits`* `[{operations*, receipt*}]` | For the `review` app, which shows each change as text and can undo it through `wiki_edit` with `unchanged_since`. No history is kept: the server reverses the operations on the page as it is now, and answers only if the digests in the receipts match. So a wrong "before" can't be shown, and a page that changed since is an error. Only `wiki_edit` can be shown, because `wiki_write` keeps nothing of the page it replaces. |
+| `wiki_show_links` | Show the user what a page connects to | `path`* | Pages that link here and pages this one links to, each with the sentence the link is in, for the `links` app. Links are found on the drawn page, so links in code or inside an embedded page don't count, and the pages are read as `wiki_read` reads them. Folder lists and the activity log are left out, because they link to every page. A page nobody has written is marked, and `unread` counts pages that couldn't be read in full. Nothing is indexed: the pages are read on each call. The app also calls `wiki_show`, to read a page in the same card. |
 | `wiki_list` | Enumerate pages | `prefix`, `detail`, `sort_by` (`name`\|`modified`), `limit` | `detail:false` → `{path,title,has_meta}`; `detail:true` → `{path,title,description,tags}`. `sort_by=modified` + `limit` is the "recently changed" idiom. |
 | `wiki_search` | Ranked full-text | `query`* (≥2 chars), `limit` (20), `engine` (`index`\|`substring`\|`all`) | Matches title, tags, content. Returns score, snippet, match class, and per-engine timings. |
 | `wiki_delete` | Remove a page | `path`* | Errors if absent. Returns the wikilinks the deletion broke. |
@@ -158,12 +160,13 @@ aliases. A federating gateway may still add a prefix of its own. Every failure i
 `wiki_write` and `wiki_edit` accept it as an optional precondition; a stale token is a conflict, not an
 overwrite. Omitting it preserves today's last-write-wins behavior, so no existing caller breaks.
 
-*Annotations:* `wiki_read`/`wiki_show`/`wiki_list`/`wiki_search`/`wiki_lint`/`wiki_tags`/`wiki_whoami` are read-only +
+*Annotations:* `wiki_read`/`wiki_show`/`wiki_show_edits`/`wiki_show_links`/`wiki_list`/`wiki_search`/`wiki_lint`/`wiki_tags`/`wiki_whoami` are read-only +
 idempotent; `wiki_write`/`wiki_edit`/`wiki_delete`/`wiki_move` are marked destructive. **There is no dry-run parameter on any tool.**
 
 **Resources:** `wiki://schema` (`text/markdown`), the agent operating manual, backed by
-`meta/schema.md`, and `ui://my-wiki/read` (`text/html;profile=mcp-app`), the MCP App that `wiki_show`
-links to. Page content reaches the app as allow-listed nodes, never as HTML. No prompts, no resource templates. `ServerOptions.Capabilities` is left **nil** on
+`meta/schema.md`, and three MCP Apps (`text/html;profile=mcp-app`): `ui://my-wiki/read`, which
+`wiki_show` links to, `ui://my-wiki/review` for `wiki_show_edits`, and `ui://my-wiki/links` for
+`wiki_show_links`. Page content reaches the app as allow-listed nodes, never as HTML. No prompts, no resource templates. `ServerOptions.Capabilities` is left **nil** on
 purpose so the SDK auto-derives a truthy `resources` capability; an explicit empty struct serializes
 as `{}`, which is falsy in Python and silently kills ContextForge resource federation.
 
@@ -186,7 +189,7 @@ instance.
 | `GET /api/pages/{path...}` | `{path, content}`; 404 on miss or denied prefix |
 | `GET /api/pages` | `?prefix`, `?sort_by`, `?limit` |
 | `PUT /api/pages/{path...}` | Body = raw markdown, **10 MB cap** (413). 400 on frontmatter validation failure. *End state:* honors `If-Match`, **409** on a stale token |
-| `PATCH /api/pages/{path...}` | `{operations:[{find,replace}]}`; **422** when a `find` misses |
+| `PATCH /api/pages/{path...}` | `{operations:[{find,replace,unique}],unchanged_since}`, returns a `receipt`; **400** when the result isn't a valid page, **422** when a `find` misses or isn't unique, **409** when the page changed since `unchanged_since` |
 | `DELETE /api/pages/{path...}` | |
 | `GET /api/search` | `q` (≥2), `limit` (20), `engine`; **501** if search unconfigured |
 | `GET /api/lint` | `?check=` — accepts `clippings` and `stub` in addition to the MCP enum |
@@ -381,6 +384,8 @@ log, and the webhook router. Path traversal is blocked at the `Storage` seam.
 Two concurrent writes to one page race at `os.WriteFile`; `wiki_write` overwrites unconditionally.
 `wiki_edit`'s find/replace is the *de facto* mitigation — it fails loudly if the text it expected has
 moved — but it is not a guarantee, and the write itself is not atomic (no temp-file + rename).
+Its `unchanged_since` refuses a page that changed since an earlier edit, which is what makes an undo
+safe, but the check and the write are still two steps.
 
 **End state: optimistic concurrency plus atomic writes.** `wiki_read` returns a version token derived
 from the file's mtime and size. `wiki_write` and PUT accept it as an optional `If-Match` precondition and

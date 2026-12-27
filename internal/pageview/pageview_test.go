@@ -351,7 +351,7 @@ func TestShowTaskEdits(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := pages.Patch("x", []service.PatchOp{{Find: task.Find, Replace: &task.Replace, Unique: true}}); err != nil {
+		if _, err := pages.Patch("x", []service.PatchOp{{Find: task.Find, Replace: &task.Replace, Unique: true}}, ""); err != nil {
 			t.Fatalf("task %d: %v", i, err)
 		}
 		for j, after := range find(show(t, s, "x"), "task") {
