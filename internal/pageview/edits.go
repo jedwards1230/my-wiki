@@ -47,12 +47,12 @@ func (s *Service) ShowEdits(relPath string, edits []service.PastEdit) (*Edits, s
 	if err != nil {
 		return nil, "", err
 	}
-	slugs, err := s.vault.BuildSlugIndex()
+	d, err := s.drawer()
 	if err != nil {
-		return nil, "", fmt.Errorf("build slug index: %w", err)
+		return nil, "", err
 	}
 	now := changes.Text(func(int) bool { return false })
-	page, err := s.page(changes.Path, now, slugs)
+	page, err := d.page(changes.Path, now)
 	if err != nil {
 		return nil, "", err
 	}
@@ -71,7 +71,7 @@ func (s *Service) ShowEdits(relPath string, edits []service.PastEdit) (*Edits, s
 	}
 	for i, c := range changes.List {
 		was := changes.Text(func(n int) bool { return n == i })
-		earlier, err := s.page(changes.Path, was, slugs)
+		earlier, err := d.page(changes.Path, was)
 		if err != nil {
 			return nil, "", err
 		}

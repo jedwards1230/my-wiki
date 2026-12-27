@@ -28,6 +28,9 @@ const stop = (links: Links): Stop => ({
   scroll: 0,
 });
 
+const incomplete = (unread: number): string =>
+  `${unread === 1 ? "One page" : `${unread} pages`} couldn't be read in full, so some links may be missing.`;
+
 /** Shows what links to a page and what it links to, and goes from page to page. */
 export function links(first: Links, host: Host): HTMLElement {
   const trail: Stop[] = [stop(first)];
@@ -180,6 +183,7 @@ export function links(first: Links, host: Host): HTMLElement {
       ),
       list,
       el("div", { class: "more" }, more),
+      ...(page.unread ? [el("p", { class: "none muted" }, incomplete(page.unread))] : []),
     );
     fit();
     if (focus) scroll.querySelector<HTMLElement>(`[data-key="${focus}"]`)?.focus({ preventScroll: true });

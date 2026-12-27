@@ -110,7 +110,7 @@ func showEditsHandler(svc *pageview.Service) mcp.ToolHandler {
 
 // showLinksHandler returns the links to and from a page, for the links app.
 func showLinksHandler(svc *pageview.Service) mcp.ToolHandler {
-	return func(_ context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		args, err := unmarshalArgs(req)
 		if err != nil {
 			return errorResult(err.Error()), nil
@@ -119,7 +119,7 @@ func showLinksHandler(svc *pageview.Service) mcp.ToolHandler {
 		if path == "" {
 			return errorResult("path is required"), nil
 		}
-		links, text, err := svc.ShowLinks(path)
+		links, text, err := svc.ShowLinks(ctx, path)
 		if err != nil {
 			return errorResult(err.Error()), nil
 		}

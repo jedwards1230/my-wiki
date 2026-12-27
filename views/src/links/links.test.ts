@@ -65,6 +65,13 @@ test("starts on the side that has something, and says when neither has", () => {
   assert.equal(app.all(".none")[0]!.textContent, "This page doesn't link to any other page.");
 });
 
+test("says when pages couldn't be read", () => {
+  const text = (unread?: number) => open({ ...page("a", [link("b")]), unread }, wiki().host).frame.textContent!;
+  assert.ok(!/missing/.test(text()));
+  assert.match(text(1), /One page couldn't be read in full, so some links may be missing\./);
+  assert.match(text(3), /3 pages couldn't/);
+});
+
 test("a page opens its links in place, and back returns to the same side", async () => {
   const { host, waiting } = wiki();
   const app = open(page("a", [link("x")], [link("b")]), host);

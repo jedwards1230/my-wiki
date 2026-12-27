@@ -1,8 +1,11 @@
 package pageview
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -12,7 +15,7 @@ import (
 
 func showLinks(t *testing.T, s *Service, path string) *Links {
 	t.Helper()
-	links, _, err := s.ShowLinks(path)
+	links, _, err := s.ShowLinks(t.Context(), path)
 	if err != nil {
 		t.Fatalf("ShowLinks(%q): %v", path, err)
 	}
@@ -143,12 +146,12 @@ func TestShowLinksAppliesTheReadRules(t *testing.T) {
 	})
 	for _, path := range []string{"nope", ".obsidian/secret", "/.obsidian/secret", "../nas"} {
 		_, readErr := pages.Read(path)
-		_, _, err := s.ShowLinks(path)
+		_, _, err := s.ShowLinks(t.Context(), path)
 		if readErr == nil || err == nil || err.Error() != readErr.Error() {
 			t.Errorf("%s: err = %v, Read says %v", path, err, readErr)
 		}
 	}
-	if _, _, err := s.ShowLinks(".obsidian/secret"); !errors.Is(err, service.ErrPathDenied) {
+	if _, _, err := s.ShowLinks(t.Context(), ".obsidian/secret"); !errors.Is(err, service.ErrPathDenied) {
 		t.Errorf("a denied path: %v", err)
 	}
 	got := showLinks(t, s, "nas")
@@ -163,7 +166,7 @@ func TestShowLinksHostilePage(t *testing.T) {
 		"nas.md": "x\n",
 		"a.md":   `The <img src=x onerror="PWNED()"> <b onclick="PWNED()">big</b> [[nas]] <a href="javascript:PWNED()">box</a>.<script>PWNED()</script>` + "\n",
 	})
-	links, text, err := s.ShowLinks("nas")
+	links, text, err := s.ShowLinks(t.Context(), "nas")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +182,7 @@ func TestShowLinksText(t *testing.T) {
 		files[fmt.Sprintf("p%03d.md", i)] = "On the [[nas]].\n"
 	}
 	s, _ := newService(t, files)
-	links, text, err := s.ShowLinks("nas")
+	links, text, err := s.ShowLinks(t.Context(), "nas")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,5 +193,49 @@ func TestShowLinksText(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Errorf("text has no %q:\n%.400s", want, text)
 		}
+	}
+}
+
+func TestShowLinksSaysWhenAPageIsMissing(t *testing.T) {
+	s, _ := newService(t, map[string]string{
+		"nas.md":  "x\n",
+		"a.md":    "On the [[nas]].\n",
+		"huge.md": strings.Repeat("Some words <b>and</b> more.\n\n", 80_000) + "The [[nas]].\n",
+	})
+	if err := os.Symlink("nowhere", filepath.Join(s.vault.Dir, "broken.md")); err != nil {
+		t.Skip(err)
+	}
+	links, text, err := s.ShowLinks(t.Context(), "nas")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantLinks(t, links.From, "a: On the [nas].")
+	if links.Unread != 2 || !strings.Contains(text, "Incomplete: 2 page(s)") {
+		t.Errorf("unread = %d, want the broken and the cut one:\n%s", links.Unread, text)
+	}
+	if links := showLinks(t, s, "huge"); links.Unread != 2 {
+		t.Errorf("a page that is itself cut: unread = %d", links.Unread)
+	}
+}
+
+func TestShowLinksStops(t *testing.T) {
+	s, _ := newService(t, map[string]string{"nas.md": "x\n", "a.md": "[[nas]]\n"})
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, _, err := s.ShowLinks(ctx, "nas"); !errors.Is(err, context.Canceled) {
+		t.Errorf("err = %v", err)
+	}
+}
+
+// A paragraph full of links must not take the square of its length.
+func TestShowLinksLongParagraph(t *testing.T) {
+	var body strings.Builder
+	for i := range 20_000 {
+		fmt.Fprintf(&body, "[[p%d]] and ", i)
+	}
+	s, _ := newService(t, map[string]string{"nas.md": "x\n", "a.md": body.String() + "the [[nas]]\n"})
+	links := showLinks(t, s, "nas")
+	if len(links.From) != 1 || !strings.HasSuffix(links.From[0].Before, " and the ") {
+		t.Errorf("from = %+v", links.From)
 	}
 }

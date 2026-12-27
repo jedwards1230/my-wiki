@@ -8,6 +8,7 @@ export interface Links {
   description?: string;
   from: Link[];
   to: Link[];
+  unread?: number;
 }
 
 export interface Link {

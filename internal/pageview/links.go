@@ -2,7 +2,9 @@ package pageview
 
 import (
 	"cmp"
+	"context"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"path"
 	"slices"
@@ -10,7 +12,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/jedwards1230/my-wiki/internal/render"
 	"github.com/jedwards1230/my-wiki/internal/service"
 	"github.com/jedwards1230/my-wiki/internal/slug"
 	"github.com/jedwards1230/my-wiki/internal/vault"
@@ -25,6 +26,9 @@ type Links struct {
 	// From are the pages that link here, To the pages this one links to.
 	From []Link `json:"from"`
 	To   []Link `json:"to"`
+	// Unread counts the pages that couldn't be read, or only in part. Links from
+	// them can be missing.
+	Unread int `json:"unread,omitempty"`
 }
 
 // Link is a page at the other end, and the sentence the link is in. That
@@ -48,26 +52,26 @@ const maxListed = 100
 // contents of embedded pages don't count. Neither do the pages the wiki writes
 // itself, the folder lists and the activity log: they link to every page, so they
 // say nothing about this one. Every page is read through PageService.Read, like
-// the page itself.
-func (s *Service) ShowLinks(relPath string) (*Links, string, error) {
+// the page itself. There is no index: every page that may hold a link is drawn, so
+// it takes a second or two on a wiki with thousands, and stops when ctx does.
+func (s *Service) ShowLinks(ctx context.Context, relPath string) (*Links, string, error) {
 	content, err := s.pages.Read(relPath)
 	if err != nil {
 		return nil, "", err
 	}
-	slugs, err := s.vault.BuildSlugIndex()
-	if err != nil {
-		return nil, "", fmt.Errorf("build slug index: %w", err)
-	}
-	page, err := s.page(relPath, content, slugs)
+	d, err := s.drawer()
 	if err != nil {
 		return nil, "", err
 	}
-	renderer, err := render.NewRenderer(slugs)
+	page, err := d.page(relPath, content)
 	if err != nil {
-		return nil, "", fmt.Errorf("new renderer: %w", err)
+		return nil, "", err
 	}
 	fm, _ := vault.ParseFrontmatterString(content) // a page can do without
 	out := &Links{Path: page.Path, Title: page.Title, Description: fm["description"], From: []Link{}, To: []Link{}}
+	if page.Truncated {
+		out.Unread++
+	}
 
 	for _, m := range mentions(page) {
 		link := m.Link
@@ -75,7 +79,7 @@ func (s *Service) ShowLinks(relPath string) (*Links, string, error) {
 			if strings.EqualFold(link.Path, page.Path) {
 				continue
 			}
-			link.Title = s.title(link.Path, renderer)
+			link.Title = d.title(link.Path)
 		}
 		out.To = append(out.To, link)
 	}
@@ -90,13 +94,27 @@ func (s *Service) ShowLinks(relPath string) (*Links, string, error) {
 		if strings.EqualFold(name, page.Path) || service.IsActivityLog(p) {
 			continue
 		}
-		content, err := s.pages.Read(p)
-		if err != nil || !mayLink(content) || isGenerated(content) {
-			continue // unreadable pages don't stop the rest
+		if err := ctx.Err(); err != nil {
+			return nil, "", err
 		}
-		from, err := s.page(p, content, slugs)
+		// One bad page doesn't stop the rest, but the answer says it is missing.
+		content, err := s.pages.Read(p)
 		if err != nil {
+			slog.Warn("links: page left out", "page", p, "error", err)
+			out.Unread++
 			continue
+		}
+		if !mayLink(content) || isGenerated(content) {
+			continue
+		}
+		from, err := d.page(p, content)
+		if err != nil {
+			slog.Warn("links: page left out", "page", p, "error", err)
+			out.Unread++
+			continue
+		}
+		if from.Truncated {
+			out.Unread++
 		}
 		for _, m := range mentions(from) {
 			if strings.EqualFold(m.Path, page.Path) {
@@ -127,12 +145,12 @@ func isIndex(name string) int {
 	return 0
 }
 
-func (s *Service) title(name string, r *render.Renderer) string {
-	content, err := s.pages.Read(name)
+func (d *drawer) title(name string) string {
+	content, err := d.pages.Read(name)
 	if err != nil {
 		return path.Base(name)
 	}
-	parsed, _, _ := r.ParsePage(name+".md", []byte(content))
+	parsed, _, _ := d.renderer.ParsePage(name+".md", []byte(content))
 	return parsed.Title
 }
 
@@ -275,10 +293,17 @@ func (r *run) write(nodes []Node) {
 
 func (r *run) mentions(rank int, add func(mention)) {
 	line := r.sb.String()
+	var stops []int
+	if rank == inSentence {
+		stops = sentenceEnds(line)
+	}
 	for _, l := range r.links {
 		start, end := 0, len(line)
-		if rank == inSentence {
-			start, end = sentence(line, l.start, l.end)
+		if i, _ := slices.BinarySearch(stops, l.start+1); i > 0 {
+			start = stops[i-1]
+		}
+		if i, _ := slices.BinarySearch(stops, l.end); i < len(stops) {
+			end = stops[i]
 		}
 		m := mention{Link{
 			Path:   l.Page,
@@ -299,9 +324,9 @@ func (r *run) mentions(rank int, add func(mention)) {
 	}
 }
 
-// sentence widens a link at start:end to the sentence around it.
-func sentence(line string, start, end int) (int, int) {
-	from, to := 0, len(line)
+// sentenceEnds returns where the sentences in line stop.
+func sentenceEnds(line string) []int {
+	var out []int
 	for i, c := range line {
 		if !strings.ContainsRune(".!?…", c) {
 			continue
@@ -313,24 +338,26 @@ func sentence(line string, start, end int) (int, int) {
 		if first, _ := utf8.DecodeRuneInString(next); len(next) == len(rest) || unicode.IsLower(first) {
 			continue // inside a name or number, or after an abbreviation
 		}
-		if stop <= start {
-			from = stop
-		} else if stop >= end {
-			return from, stop
+		if len(out) == 0 || out[len(out)-1] != stop { // "?!" is one stop
+			out = append(out, stop)
 		}
 	}
-	return from, to
+	return out
 }
 
 // maxAround bounds the text kept on each side of a link, in characters.
 const maxAround = 110
 
 func clipStart(s string) string {
-	r := []rune(s)
-	if len(r) <= maxAround {
+	at := len(s)
+	for range maxAround {
+		_, size := utf8.DecodeLastRuneInString(s[:at])
+		at -= size
+	}
+	if at == 0 {
 		return s
 	}
-	s = string(r[len(r)-maxAround:])
+	s = s[at:]
 	if _, rest, ok := strings.Cut(s, " "); ok && rest != "" {
 		s = rest
 	}
@@ -338,11 +365,15 @@ func clipStart(s string) string {
 }
 
 func clipEnd(s string) string {
-	r := []rune(s)
-	if len(r) <= maxAround {
+	at := 0
+	for range maxAround {
+		_, size := utf8.DecodeRuneInString(s[at:])
+		at += size
+	}
+	if at == len(s) {
 		return s
 	}
-	s = string(r[:maxAround])
+	s = s[:at]
 	if i := strings.LastIndexByte(s, ' '); i > 0 {
 		s = s[:i]
 	}
@@ -374,5 +405,8 @@ func (l *Links) text() string {
 	}
 	list("Pages that link here", l.From)
 	list("Pages this links to", l.To)
+	if l.Unread > 0 {
+		fmt.Fprintf(&sb, "\nIncomplete: %d page(s) could not be read in full, so links may be missing.\n", l.Unread)
+	}
 	return sb.String()
 }
