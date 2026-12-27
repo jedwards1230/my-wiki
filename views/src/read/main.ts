@@ -8,5 +8,5 @@ start({
   loading: "Opening the page…",
   failed: "This page couldn't be opened.",
   accepts: isPage,
-  draw: reader,
+  draw: (page, host) => reader(page, host),
 });

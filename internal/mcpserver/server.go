@@ -134,6 +134,7 @@ func New(v *vault.Vault, searchSvc *service.SearchService, opts ...Option) *mcp.
 	registerResources(s, pages)
 	registerApp(s, readApp, cfg.viewsDir)
 	registerApp(s, reviewApp, cfg.viewsDir)
+	registerApp(s, linksApp, cfg.viewsDir)
 	registerTools(s, v.Dir, cfg.instanceName, cfg.notifier, lint, directory, activity, pages, pageview.New(v, pages, cfg.baseURL), tags, searchSvc)
 	s.AddReceivingMiddleware(cacheHintMiddleware)
 
@@ -470,6 +471,33 @@ func registerTools(
 			Meta: reviewApp.toolMeta(),
 		},
 		showEditsHandler(pageViews),
+	)
+
+	// --- wiki_show_links: Show the user what links to a page, in the links app ---
+	s.AddTool(
+		&mcp.Tool{
+			Name:        "wiki_show_links",
+			Description: "Show the user which wiki pages link to a page and which pages it links to, each with the sentence the link is in. Use it when the user asks what depends on a page, what mentions it, or how it connects to the rest of the wiki. Only links count, not a page's name in plain words.",
+			Annotations: &mcp.ToolAnnotations{
+				Title:           "Show Links",
+				ReadOnlyHint:    true,
+				DestructiveHint: boolPtr(false),
+				IdempotentHint:  true,
+				OpenWorldHint:   boolPtr(false),
+			},
+			InputSchema: &jsonschema.Schema{
+				Type: "object",
+				Properties: map[string]*jsonschema.Schema{
+					"path": {
+						Type:        "string",
+						Description: "Relative path within the vault (e.g., meta/schema or meta/schema.md).",
+					},
+				},
+				Required: []string{"path"},
+			},
+			Meta: linksApp.toolMeta(),
+		},
+		showLinksHandler(pageViews),
 	)
 
 	// --- wiki_list: List pages with optional detail ---

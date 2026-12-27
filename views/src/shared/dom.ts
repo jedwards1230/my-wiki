@@ -20,6 +20,13 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+/** The way back to an earlier view, at the top left of a card. */
+export function backButton(name: string, act: () => void): HTMLButtonElement {
+  const button = el("button", { class: "back", type: "button" }, `‹ Back to ${name}`);
+  button.addEventListener("click", act);
+  return button;
+}
+
 /** A 16-pixel line icon that takes the colour of the text around it. */
 export function icon(path: string): SVGSVGElement {
   const ns = "http://www.w3.org/2000/svg";

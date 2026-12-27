@@ -10,17 +10,6 @@
 .head h2:focus {
   outline: none;
 }
-.back {
-  display: block;
-  max-width: 100%;
-  min-height: 44px;
-  margin: -8px 0 0 -6px;
-  padding: 0 6px;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  text-align: left;
-}
 .fold {
   border-top: 1px solid var(--line);
 }
@@ -71,4 +60,7 @@
   .fold > h3 svg {
     transition: none;
   }
+}
+.head > .back {
+  margin-top: -8px;
 }

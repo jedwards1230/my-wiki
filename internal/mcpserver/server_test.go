@@ -178,6 +178,7 @@ var wantTools = map[string]toolAccess{
 	"wiki_search":     {readOnly: true, destructive: false},
 	"wiki_show":       {readOnly: true, destructive: false},
 	"wiki_show_edits": {readOnly: true, destructive: false},
+	"wiki_show_links": {readOnly: true, destructive: false},
 	"wiki_tags":       {readOnly: true, destructive: false},
 	"wiki_whoami":     {readOnly: true, destructive: false},
 	"wiki_write":      {readOnly: false, destructive: true},
