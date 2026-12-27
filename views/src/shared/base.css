@@ -1,0 +1,81 @@
+/* Colours follow the client. The fallbacks are used where it sends none. */
+:root {
+  color-scheme: light dark;
+  --surface: var(--color-background-secondary, light-dark(#f6f6f4, #2c2c29));
+  --raised: var(--color-background-primary, light-dark(#ffffff, #232321));
+  --ink: var(--color-text-primary, light-dark(#1f1f1d, #eeede8));
+  --muted: var(--color-text-secondary, light-dark(#666660, #a9a89f));
+  --line: var(--color-border-primary, light-dark(#e1e0db, #41413c));
+  --accent: var(--color-text-info, light-dark(#2450a8, #9dbcf8));
+  --sans: var(--font-sans, system-ui, -apple-system, "Segoe UI", sans-serif);
+  --mono: var(--font-mono, ui-monospace, "SF Mono", Menlo, monospace);
+  --radius: 12px;
+  /* Some clients cut a frame off below 1000 pixels, so a card scrolls inside. */
+  --card-height: min(900px, var(--host-height, 900px));
+}
+[data-theme="light"] {
+  color-scheme: light;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+html,
+body {
+  background: transparent;
+}
+body {
+  padding: var(--safe-top, 0) var(--safe-right, 0) var(--safe-bottom, 0) var(--safe-left, 0);
+  font: 15px/1.5 var(--sans);
+  color: var(--ink);
+}
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.muted {
+  color: var(--muted);
+}
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  max-height: var(--card-height);
+  overflow: hidden;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.card > .scroll {
+  overflow-y: auto;
+  overscroll-behavior: auto;
+}
+.state {
+  padding: 16px;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.state-title {
+  font-weight: 600;
+}
+.toast {
+  position: absolute;
+  inset: auto 12px 12px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--raised);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.toast:empty {
+  display: none;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

@@ -1,0 +1,23 @@
+{
+  "name": "my-wiki-views",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "MCP Apps for my-wiki: pages an MCP client draws inside the chat",
+  "scripts": {
+    "build": "tsc && node build.mjs",
+    "watch": "node build.mjs --watch",
+    "test": "node --test --test-force-exit \"src/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "^2.2.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@types/node": "^26.6.12",
+    "happy-dom": "^21.0.4",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vite-plugin-singlefile": "^2.3.4"
+  }
+}

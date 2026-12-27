@@ -59,6 +59,7 @@ func buildMCPServer(
 	opts := []mcpserver.Option{
 		mcpserver.WithInstanceName(instanceName),
 		mcpserver.WithBaseURL(os.Getenv(EnvBaseURL)),
+		mcpserver.WithViewsDir(os.Getenv(EnvViewsDir)),
 	}
 	if notifier != nil {
 		opts = append(opts, mcpserver.WithRebuildNotifier(notifier))

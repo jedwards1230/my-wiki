@@ -1,0 +1,190 @@
+import { el, icon } from "../shared/dom.ts";
+import { message, type Host } from "../shared/host.ts";
+import { toast } from "../shared/states.ts";
+import { day, isPage, sectionOf, type Page, type PageElement } from "./page.ts";
+import { draw, type Actions } from "./tree.ts";
+
+/** One page the reader has been to, and how they left it. */
+interface Stop {
+  page: Page;
+  /** The open section. Only one is, which keeps the card short; -1 is none. */
+  open: number;
+  scroll: number;
+}
+
+const stop = (page: Page): Stop => ({ page, open: page.sections.length ? 0 : -1, scroll: 0 });
+
+/** Shows first and lets the reader follow its links, all inside one card. */
+export function reader(first: Page, host: Host): HTMLElement {
+  const trail: Stop[] = [stop(first)];
+  const scroll = el("div", { class: "scroll" });
+  const note = toast();
+  const card = el("article", { class: "card" }, scroll, note.node);
+  const { callTool, openLink } = host;
+  let request = 0; // the newest load; an older answer is dropped
+
+  const here = () => trail[trail.length - 1]!;
+
+  const actions: Actions = {
+    open: callTool && ((path, hash) => void open(path, hash)),
+    jump,
+    missing: (name) => note.show(`Nobody has written "${name}" yet`, true),
+    link:
+      openLink &&
+      ((url) => {
+        openLink(url).catch((err: unknown) => note.show(message(err), true));
+      }),
+    tick: callTool && ((task, box) => void tick(task, box)),
+  };
+
+  async function load(path: string): Promise<Page> {
+    const result = await callTool!("wiki_show", { path });
+    if (!isPage(result.structuredContent)) throw new Error("The wiki sent something this app can't read");
+    return result.structuredContent;
+  }
+
+  async function open(path: string, hash?: string): Promise<void> {
+    const target = path.replace(/\.md$/, "");
+    const at = trail.findIndex((s) => s.page.path === target);
+    const turn = ++request;
+    here().scroll = scroll.scrollTop;
+    if (at >= 0) {
+      if (at === trail.length - 1 && !hash) return note.show("You are on this page", true);
+      trail.length = at + 1;
+    } else {
+      card.setAttribute("aria-busy", "true");
+      note.show(`Opening ${target}…`);
+      try {
+        const page = await load(target);
+        if (turn !== request) return;
+        trail.push(stop(page));
+      } catch (err) {
+        if (turn === request) note.show(`Couldn't open ${target}: ${message(err)}`);
+        return;
+      } finally {
+        if (turn === request) card.removeAttribute("aria-busy");
+      }
+    }
+    render(true);
+    if (hash) jump(hash);
+  }
+
+  function back(): void {
+    request++;
+    card.removeAttribute("aria-busy");
+    trail.pop();
+    render(true);
+  }
+
+  function jump(hash: string): void {
+    const at = sectionOf(here().page, hash);
+    if (at === null) return note.show("That part of the page isn't there", true);
+    if (at >= 0 && at !== here().open) {
+      here().open = at;
+      render();
+    }
+    const target = [...scroll.querySelectorAll<HTMLElement>("[data-anchor]")].find((n) => n.dataset.anchor === hash);
+    if (target) scroll.scrollTop += target.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 8;
+  }
+
+  /** Saves a ticked box to the page, then shows the page as it now is. */
+  async function tick(task: PageElement, box: HTMLInputElement): Promise<void> {
+    const place = here();
+    const on = box.checked;
+    const all = () => [...scroll.querySelectorAll<HTMLInputElement>("input")];
+    const index = all().indexOf(box);
+    const boxes = all().filter((b) => !b.disabled);
+    for (const b of boxes) b.disabled = true;
+    note.show("Saving…");
+    let outcome = on ? "Ticked and saved to the page" : "Unticked and saved to the page";
+    let saved = true;
+    try {
+      const operations = [{ find: task.find, replace: task.replace }];
+      await callTool!("wiki_edit", { path: place.page.path, operations });
+    } catch (err) {
+      saved = false;
+      outcome = `Not saved: ${message(err)}`;
+    }
+    // The page may have changed since it was opened, and every other box needs
+    // an edit that fits the new text.
+    try {
+      const before = JSON.stringify(place.page);
+      place.page = await load(place.page.path);
+      if (!saved && JSON.stringify(place.page) !== before) {
+        outcome = "Not saved: the page had changed. This is how it is now";
+      }
+      if (place === here()) {
+        place.scroll = scroll.scrollTop;
+        render();
+        all()[index]?.focus({ preventScroll: true });
+      }
+    } catch {
+      box.checked = saved ? on : !on;
+      if (saved) outcome += ". Open the page again to change more";
+      else for (const b of boxes) b.disabled = false;
+    }
+    note.show(outcome, saved);
+  }
+
+  function toggle(index: number): void {
+    const button = () => scroll.querySelectorAll<HTMLElement>(".fold > h3 > button")[index]!;
+    const before = button().getBoundingClientRect().top;
+    here().open = here().open === index ? -1 : index;
+    here().scroll = scroll.scrollTop;
+    render();
+    // Keep the pressed title where it was, then bring what it opened into view.
+    const now = button();
+    now.focus({ preventScroll: true });
+    scroll.scrollTop += now.getBoundingClientRect().top - before;
+    const frame = scroll.getBoundingClientRect();
+    const hidden = now.closest(".fold")!.getBoundingClientRect().bottom - frame.bottom;
+    if (here().open === index && hidden > 0) {
+      scroll.scrollTop += Math.min(hidden, now.getBoundingClientRect().top - frame.top);
+    }
+  }
+
+  /** Draws the current stop. A new page also takes the focus, for a keyboard or
+   * screen reader that was on the link now gone. */
+  function render(arrived = false): void {
+    const { page, open: shown, scroll: top } = here();
+    const previous = trail[trail.length - 2]?.page;
+    note.clear();
+
+    const head = el("header", { class: "head" });
+    if (previous) {
+      const button = el("button", { class: "back", type: "button" }, `‹ Back to ${previous.title}`);
+      button.addEventListener("click", back);
+      head.append(button);
+    }
+    const title = el("h2", { tabindex: -1 }, page.title);
+    head.append(title);
+
+    const empty = page.intro.length === 0 && page.sections.length === 0;
+    scroll.replaceChildren(
+      head,
+      el("div", { class: "prose" }, ...(empty ? [el("p", { class: "muted" }, "This page is empty.")] : draw(page.intro, actions))),
+      ...page.sections.map((section, i) => {
+        const on = i === shown;
+        const button = el("button", { type: "button", "aria-expanded": String(on) }, section.title || "Untitled", icon("M6 3l5 5-5 5"));
+        button.addEventListener("click", () => toggle(i));
+        return el(
+          "section",
+          { class: on ? "fold open" : "fold", "data-anchor": section.id },
+          el("h3", {}, button),
+          on && el("div", { class: "prose" }, ...draw(section.nodes, actions)),
+        );
+      }),
+      el(
+        "footer",
+        { class: "tail muted" },
+        page.truncated && el("p", {}, "This page is very long. The end of it is not shown here."),
+        el("p", {}, page.date ? `${page.path}, written ${day(page.date)}` : page.path),
+      ),
+    );
+    if (arrived) title.focus({ preventScroll: true });
+    scroll.scrollTop = top;
+  }
+
+  render();
+  return card;
+}

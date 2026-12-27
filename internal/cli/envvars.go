@@ -42,9 +42,11 @@ const EnvPort = "WIKI_PORT"
 
 // EnvBaseURL is the canonical external base URL of the site (e.g.
 // "https://wiki.example.com"). The native renderer uses it for sitemap,
-// RSS, and canonical/OpenGraph link generation.
+// RSS, and canonical/OpenGraph link generation, and the `wiki_show` MCP tool
+// uses it to link to files that only the website serves.
 //
-// Default: empty (relative links only).
+// Default: empty (relative links only; `wiki_show` shows those files as plain
+// text).
 const EnvBaseURL = "WIKI_BASE_URL"
 
 // EnvSiteTitle is the site name the native renderer uses for the header,
@@ -104,6 +106,14 @@ const EnvRootDescription = "WIKI_ROOT_DESCRIPTION"
 // In `serve` / `serve http`: default 0 (disabled). When non-zero, MCP runs
 // alongside HTTP in the same process. In `serve mcp http`: default 8081.
 const EnvMCPPort = "WIKI_MCP_PORT"
+
+// EnvViewsDir is a folder of built MCP Apps (read.html, ...) that the server
+// uses instead of the copies embedded in the binary. It is for working on
+// views/: rebuild there and restart the server, without rebuilding it. An app
+// missing from the folder falls back to its embedded copy.
+//
+// Default: empty (embedded copies). Read once at startup by every MCP surface.
+const EnvViewsDir = "WIKI_VIEWS_DIR"
 
 // ---------------------------------------------------------------------------
 // OIDC / JWT auth
