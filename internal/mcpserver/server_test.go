@@ -18,8 +18,8 @@ import (
 //
 // This locks in the ContextForge capability-parity requirement: leaving
 // mcp.ServerOptions.Capabilities nil (server.go) makes the SDK auto-derive
-// resources:{listChanged:true} from the one registered resource
-// (wiki://schema) and tools:{listChanged:true} from the 11 registered tools —
+// resources:{listChanged:true} from the registered resources and
+// tools:{listChanged:true} from the registered tools —
 // both serialize as truthy objects, which is what ContextForge's
 // `if capabilities.get("resources"):` gate requires. Hand-setting an empty
 // *mcp.ResourceCapabilities{} would reintroduce the falsy-`{}` trap.
@@ -176,6 +176,7 @@ var wantTools = map[string]toolAccess{
 	"wiki_move":     {readOnly: false, destructive: true},
 	"wiki_read":     {readOnly: true, destructive: false},
 	"wiki_search":   {readOnly: true, destructive: false},
+	"wiki_show":     {readOnly: true, destructive: false},
 	"wiki_tags":     {readOnly: true, destructive: false},
 	"wiki_whoami":   {readOnly: true, destructive: false},
 	"wiki_write":    {readOnly: false, destructive: true},

@@ -552,6 +552,28 @@ func TestEditHandlerFindNotFound(t *testing.T) {
 	}
 }
 
+func TestEditUnique(t *testing.T) {
+	session := connectTo(t, setupTestVault(t))
+	edit := func(find, replace string, unique any) *mcp.CallToolResult {
+		return call(t, session, "wiki_edit", map[string]any{
+			"path":       "project/alpha",
+			"operations": []any{map[string]any{"find": find, "replace": replace, "unique": unique}},
+		})
+	}
+	if res := edit("Content.", "- [ ] Milk\n- [ ] Milk", true); res.IsError {
+		t.Fatalf("a string that occurs once: %s", getTextContent(res))
+	}
+	if res := edit("[ ] Milk", "[x] Milk", true); !res.IsError || !strings.Contains(getTextContent(res), "occurs 2 times") {
+		t.Errorf("a string that occurs twice: %s", getTextContent(res))
+	}
+	if res := edit("[ ] Milk", "[x] Milk", "yes"); !res.IsError {
+		t.Error("unique that is not a boolean was accepted")
+	}
+	if res := edit("[ ] Milk", "[x] Milk", false); res.IsError || !strings.Contains(getTextContent(res), "[x] Milk\n- [ ] Milk") {
+		t.Errorf("without unique the first match changes: %s", getTextContent(res))
+	}
+}
+
 // TestEditHandlerOmittedReplace verifies that omitting the "replace" key errors
 // (the MCP surface requires the key) and leaves the file unchanged.
 func TestEditHandlerOmittedReplace(t *testing.T) {

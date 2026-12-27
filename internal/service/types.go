@@ -55,6 +55,10 @@ type ActivityEntry struct {
 type PatchOp struct {
 	Find    string  `json:"find"`
 	Replace *string `json:"replace"`
+	// Unique rejects the patch when Find occurs more than once, instead of
+	// changing the first match. It protects an edit prepared from an older copy
+	// of the page.
+	Unique bool `json:"unique,omitempty"`
 }
 
 // SearchResponse is the result of a search across one or more engines.

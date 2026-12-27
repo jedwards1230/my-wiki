@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/jedwards1230/my-wiki/internal/notify"
+	"github.com/jedwards1230/my-wiki/internal/pageview"
 	"github.com/jedwards1230/my-wiki/internal/service"
 	"github.com/jedwards1230/my-wiki/internal/vault"
 	"github.com/jedwards1230/my-wiki/internal/version"
@@ -20,6 +21,7 @@ type options struct {
 	pages        *service.PageService
 	instanceName string
 	baseURL      string
+	viewsDir     string
 }
 
 // WithRebuildNotifier sets a notifier called after successful vault mutations.
@@ -53,6 +55,15 @@ func WithInstanceName(name string) Option {
 func WithBaseURL(url string) Option {
 	return func(o *options) {
 		o.baseURL = url
+	}
+}
+
+// WithViewsDir makes the server read the built MCP Apps from dir instead of the
+// copies embedded in the binary. For working on views/; empty (the default)
+// uses the embedded ones.
+func WithViewsDir(dir string) Option {
+	return func(o *options) {
+		o.viewsDir = dir
 	}
 }
 
@@ -121,7 +132,8 @@ func New(v *vault.Vault, searchSvc *service.SearchService, opts ...Option) *mcp.
 	}
 
 	registerResources(s, pages)
-	registerTools(s, v.Dir, cfg.instanceName, cfg.notifier, lint, directory, activity, pages, tags, searchSvc)
+	registerApp(s, readApp, cfg.viewsDir)
+	registerTools(s, v.Dir, cfg.instanceName, cfg.notifier, lint, directory, activity, pages, pageview.New(v, pages, cfg.baseURL), tags, searchSvc)
 	s.AddReceivingMiddleware(cacheHintMiddleware)
 
 	return s
@@ -135,7 +147,7 @@ const (
 	// changes at runtime, so five minutes is conservative.
 	listTTLMs = 300_000
 
-	// readResourceTTLMs applies to wiki://schema. Its handler re-reads
+	// readResourceTTLMs applies to every resource. wiki://schema re-reads
 	// meta/schema from disk on every call and the vault mutates underneath
 	// us, so keep the window short.
 	readResourceTTLMs = 60_000
@@ -155,7 +167,7 @@ const (
 // a handler cannot set these fields itself.
 //
 // cacheScope is "public" because every authenticated user of this server sees
-// the same 11 tools and the same single resource — auth is uniform and there
+// the same tools and the same resources — auth is uniform and there
 // is no per-user visibility filtering. If that ever changes (per-user tool
 // visibility, per-space resource listings), these MUST become "private" or a
 // shared intermediary cache will serve one user's listing to another.
@@ -252,6 +264,7 @@ func registerTools(
 	directory *service.DirectoryService,
 	activity *service.ActivityService,
 	pages *service.PageService,
+	pageViews *pageview.Service,
 	tags *service.TagService,
 	searchSvc *service.SearchService,
 ) {
@@ -281,6 +294,35 @@ func registerTools(
 			},
 		},
 		readHandler(pages),
+	)
+
+	// --- wiki_show: Show a page to the user in the read app ---
+	// Kept apart from wiki_read, which agents call many times while they work:
+	// linking the app there would open a page in the chat each time.
+	s.AddTool(
+		&mcp.Tool{
+			Name:        "wiki_show",
+			Description: "Show a wiki page to the user in the chat, as a page they can read and follow links in. Use it when the user asks to see or open a page. To read a page for your own work use wiki_read, which returns the same markdown without showing anything.",
+			Annotations: &mcp.ToolAnnotations{
+				Title:           "Show Page",
+				ReadOnlyHint:    true,
+				DestructiveHint: boolPtr(false),
+				IdempotentHint:  true,
+				OpenWorldHint:   boolPtr(false),
+			},
+			InputSchema: &jsonschema.Schema{
+				Type: "object",
+				Properties: map[string]*jsonschema.Schema{
+					"path": {
+						Type:        "string",
+						Description: "Relative path within the vault (e.g., meta/schema or meta/schema.md).",
+					},
+				},
+				Required: []string{"path"},
+			},
+			Meta: readApp.toolMeta(),
+		},
+		showHandler(pageViews),
 	)
 
 	// --- wiki_write: Create or update a wiki page ---
@@ -361,6 +403,7 @@ func registerTools(
 							Properties: map[string]*jsonschema.Schema{
 								"find":    {Type: "string", Description: "Text to find in the page."},
 								"replace": {Type: "string", Description: "Text to replace it with."},
+								"unique":  {Type: "boolean", Description: "Fail without writing if 'find' occurs more than once, instead of replacing the first occurrence. Default: false."},
 							},
 							Required: []string{"find", "replace"},
 						},

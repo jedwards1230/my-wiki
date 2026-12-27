@@ -91,11 +91,12 @@ var apiDeniedPrefixes = []string{".obsidian"}
 // IsAPIDenied reports whether relPath falls under a denied directory
 // (apiDeniedPrefixes) and therefore must not be readable or writable through
 // the API/HTTP/MCP page surface. The path is cleaned and normalized to
-// forward slashes first so that variants like ".obsidian/x", ".obsidian/../.obsidian/x",
-// or back-slashed paths cannot bypass the check.
+// forward slashes first so that variants like ".obsidian/x", "/.obsidian/x",
+// ".obsidian/../.obsidian/x", or back-slashed paths cannot bypass the check.
 func IsAPIDenied(relPath string) bool {
 	normalized := filepath.ToSlash(filepath.Clean(relPath))
-	normalized = strings.TrimPrefix(normalized, "./")
+	// Storage joins the path to the vault root, so "/x" and "x" are the same file.
+	normalized = strings.TrimLeft(normalized, "/")
 	for _, prefix := range apiDeniedPrefixes {
 		if normalized == prefix || strings.HasPrefix(normalized, prefix+"/") {
 			return true
@@ -374,7 +375,8 @@ func (s *PageService) Move(src, dst string) error {
 }
 
 // Patch applies a series of find-and-replace operations to an existing page.
-// If any find string is not found, it returns an error without writing.
+// If any find string is not found, or a Unique one is found more than once, it
+// returns an error without writing.
 func (s *PageService) Patch(relPath string, ops []PatchOp) (string, error) {
 	if IsAPIDenied(relPath) {
 		return "", ErrPathDenied
@@ -399,6 +401,9 @@ func (s *PageService) Patch(relPath string, ops []PatchOp) (string, error) {
 	for i, op := range ops {
 		if !strings.Contains(content, op.Find) {
 			return "", fmt.Errorf("patch op %d: find string not found in %s", i, relPath)
+		}
+		if n := strings.Count(content, op.Find); op.Unique && n > 1 {
+			return "", fmt.Errorf("patch op %d: find string occurs %d times in %s, want once", i, n, relPath)
 		}
 		content = strings.Replace(content, op.Find, *op.Replace, 1)
 	}

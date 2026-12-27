@@ -1,0 +1,55 @@
+# Fails when a committed MCP App (internal/mcpserver/views/*.html) is not what a
+# fresh build of views/ produces. The committed files are what ships.
+name: Views
+
+run-name: "Views: ${{ github.event.pull_request.title || github.ref_name }}"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "views/**"
+      - "internal/mcpserver/views/**"
+      - ".github/workflows/views.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "views/**"
+      - "internal/mcpserver/views/**"
+      - ".github/workflows/views.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: views-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fresh:
+    name: Views are fresh
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: views/package-lock.json
+
+      - name: Build and test
+        working-directory: views
+        run: |
+          npm ci
+          npm run build
+          npm test
+
+      - name: Check the committed files match the build
+        run: |
+          if [ -n "$(git status --porcelain internal/mcpserver/views)" ]; then
+            git status --short internal/mcpserver/views
+            echo "::error::Stale MCP App: run \`cd views && npm ci && npm run build\` and commit internal/mcpserver/views"
+            exit 1
+          fi

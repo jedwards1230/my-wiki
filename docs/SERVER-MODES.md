@@ -20,6 +20,7 @@ One binary, four runtime surfaces. They share the same vault, services, and MCP 
 | Raw file serving (`/raw/*`) | ✅ | ✅ | ❌ | ❌ |
 | MCP transport | ❌ | streamable-http | streamable-http | stdio |
 | MCP tools (`wiki_read`/`wiki_write`/`wiki_lint`/...) | ❌ | ✅ | ✅ | ✅ |
+| MCP Apps (`wiki_show`) | ❌ | ✅ | ✅ | ✅ |
 | `wiki_whoami` `instance_name` field | n/a | ✅ | ✅ | ✅ |
 | OIDC auth | ✅ | ✅ | ✅ | ❌ |
 | Webhook dispatch | ✅ | ✅ | ✅ | ❌ |
@@ -57,7 +58,7 @@ This repo's contribution to the revision is three things, two of which are choic
 
 ### ContextForge federation invariant — do not "clean up"
 
-`mcp.ServerOptions.Capabilities` is left **nil** in `internal/mcpserver/server.go`, on purpose. The SDK then auto-derives `resources:{listChanged:true}` from the registered `wiki://schema` resource, which serializes as a truthy object. ContextForge gates resource federation on `if capabilities.get("resources"):` — an explicit-but-empty `&mcp.ResourceCapabilities{}` serializes as `{}`, which is **falsy in Python** and silently kills federation.
+`mcp.ServerOptions.Capabilities` is left **nil** in `internal/mcpserver/server.go`, on purpose. The SDK then auto-derives `resources:{listChanged:true}` from the registered resources (`wiki://schema` and the MCP Apps), which serializes as a truthy object. ContextForge gates resource federation on `if capabilities.get("resources"):` — an explicit-but-empty `&mcp.ResourceCapabilities{}` serializes as `{}`, which is **falsy in Python** and silently kills federation.
 
 In go-sdk v1.7.0 both `initialize` and the new `server/discover` build their capabilities from the same `Server.capabilities()`, so this holds on both surfaces. `TestLegacyInitializeKeepsFederationCapabilities` and `TestDiscoverAdvertisesFederationSafeCapabilities` assert it on the wire. The advertised `logging: {}` capability is likewise left alone.
 
