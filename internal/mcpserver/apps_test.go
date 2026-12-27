@@ -107,6 +107,7 @@ func TestShowMatchesRead(t *testing.T) {
 		{"raw/unprocessed", true},
 		{"nonexistent", false},
 		{".obsidian/secret", false},
+		{"/.obsidian/secret", false},
 		{"../outside", false},
 		{"project/../.obsidian/secret", false},
 		{"", false},

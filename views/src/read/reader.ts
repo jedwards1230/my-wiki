@@ -22,6 +22,7 @@ export function reader(first: Page, host: Host): HTMLElement {
   const card = el("article", { class: "card" }, scroll, note.node);
   const { callTool, openLink } = host;
   let request = 0; // the newest load; an older answer is dropped
+  let saving = false;
 
   const here = () => trail[trail.length - 1]!;
 
@@ -91,16 +92,19 @@ export function reader(first: Page, host: Host): HTMLElement {
   async function tick(task: PageElement, box: HTMLInputElement): Promise<void> {
     const place = here();
     const on = box.checked;
-    const all = () => [...scroll.querySelectorAll<HTMLInputElement>("input")];
-    const index = all().indexOf(box);
-    const boxes = all().filter((b) => !b.disabled);
-    for (const b of boxes) b.disabled = true;
-    note.show("Saving…");
+    const boxes = () => [...scroll.querySelectorAll<HTMLInputElement>("input")];
+    const index = boxes().indexOf(box);
+    const { find, replace } = task;
     let outcome = on ? "Ticked and saved to the page" : "Unticked and saved to the page";
     let saved = true;
+    saving = true;
+    lock();
+    note.show("Saving…");
     try {
-      const operations = [{ find: task.find, replace: task.replace }];
-      await callTool!("wiki_edit", { path: place.page.path, operations });
+      // The box may have been drawn a while ago. `unique` makes the server refuse
+      // rather than tick another task that has the same words by now.
+      await callTool!("wiki_edit", { path: place.page.path, operations: [{ find, replace, unique: true }] });
+      Object.assign(task, { checked: on, find: replace, replace: find });
     } catch (err) {
       saved = false;
       outcome = `Not saved: ${message(err)}`;
@@ -108,22 +112,34 @@ export function reader(first: Page, host: Host): HTMLElement {
     // The page may have changed since it was opened, and every other box needs
     // an edit that fits the new text.
     try {
-      const before = JSON.stringify(place.page);
-      place.page = await load(place.page.path);
-      if (!saved && JSON.stringify(place.page) !== before) {
+      const page = await load(place.page.path);
+      if (!saved && JSON.stringify(page) !== JSON.stringify(place.page)) {
         outcome = "Not saved: the page had changed. This is how it is now";
       }
-      if (place === here()) {
-        place.scroll = scroll.scrollTop;
-        render();
-        all()[index]?.focus({ preventScroll: true });
-      }
-    } catch {
-      box.checked = saved ? on : !on;
-      if (saved) outcome += ". Open the page again to change more";
-      else for (const b of boxes) b.disabled = false;
+      place.page = page;
+    } catch (err) {
+      console.error("reloading after a save", err); // what is shown is still right
+    }
+    saving = false;
+    if (place === here()) {
+      const stayed = box.isConnected;
+      place.scroll = scroll.scrollTop;
+      render();
+      if (stayed) boxes()[index]?.focus({ preventScroll: true });
+    } else {
+      lock();
     }
     note.show(outcome, saved);
+  }
+
+  /** Turns every box off during a save, wherever the reader goes meanwhile, and
+   * back on after it. Two saves at once could undo each other. */
+  function lock(): void {
+    for (const box of scroll.querySelectorAll<HTMLInputElement>("input")) {
+      if (box.disabled && !box.hasAttribute("data-locked")) continue; // never tickable
+      box.disabled = saving;
+      box.toggleAttribute("data-locked", saving);
+    }
   }
 
   function toggle(index: number): void {
@@ -181,6 +197,7 @@ export function reader(first: Page, host: Host): HTMLElement {
         el("p", {}, page.date ? `${page.path}, written ${day(page.date)}` : page.path),
       ),
     );
+    if (saving) lock();
     if (arrived) title.focus({ preventScroll: true });
     scroll.scrollTop = top;
   }

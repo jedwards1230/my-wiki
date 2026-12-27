@@ -86,7 +86,7 @@ test("ticking a box saves it and shows the page as saved", async () => {
   card.querySelector("input")!.click();
   await settle();
   assert.deepEqual(calls, [
-    ["wiki_edit", { path: "a", operations: [{ find: "[ ] x", replace: "[x] x" }] }],
+    ["wiki_edit", { path: "a", operations: [{ find: "[ ] x", replace: "[x] x", unique: true }] }],
     ["wiki_show", { path: "a" }],
   ]);
   assert.equal(card.querySelector("input")!.checked, true);
@@ -98,8 +98,8 @@ test("a box that couldn't be saved goes back to how it was", async () => {
   const box = card.querySelector("input")!;
   box.click();
   await settle();
-  assert.equal(box.checked, false);
-  assert.equal(box.disabled, false);
+  assert.equal(card.querySelector("input")!.checked, false);
+  assert.equal(card.querySelector("input")!.disabled, false);
   assert.equal(toast(card), "Not saved: declined");
 });
 
@@ -118,6 +118,57 @@ test("one section is open at a time", () => {
   assert.deepEqual(open(), ["Two"]);
   press(1);
   assert.deepEqual(open(), []);
+});
+
+test("no second save can start while one is running", async () => {
+  let finish = () => {};
+  const saves: unknown[] = [];
+  const first: Page = { ...page("a", link("b"), task(false)), sections: [{ title: "More", nodes: [task(false)] }] };
+  const card = reader(first, {
+    async callTool(name, args) {
+      if (args.path === "b") return { structuredContent: page("b", link("a"), task(false)) };
+      if (name === "wiki_show") return { structuredContent: first };
+      saves.push(args);
+      await new Promise<void>((resolve) => (finish = resolve));
+      return {};
+    },
+  });
+  const boxes = () => [...card.querySelectorAll("input")];
+  const states = () => boxes().map((b) => b.disabled);
+
+  boxes()[0]!.click();
+  assert.deepEqual(states(), [true, true]);
+  card.querySelector<HTMLElement>(".fold button")!.click(); // draws the page again
+  assert.deepEqual(states(), [true]);
+  follow(card, "b");
+  await settle();
+  assert.deepEqual(states(), [true], "another page is locked too");
+  boxes()[0]!.click();
+  assert.equal(saves.length, 1);
+
+  finish();
+  await settle();
+  assert.equal(title(card), "B", "finishing a save doesn't move the reader");
+  assert.deepEqual(states(), [false]);
+});
+
+test("a saved box stays ticked when the page can't be loaded again", async () => {
+  const saves: unknown[] = [];
+  const card = reader(page("a", task(false)), {
+    async callTool(name, args) {
+      if (name === "wiki_show") throw new Error("offline");
+      saves.push((args.operations as unknown[])[0]);
+      return {};
+    },
+  });
+  const box = () => card.querySelector("input")!;
+  box().click();
+  await settle();
+  assert.equal(box().checked, true);
+  box().click();
+  await settle();
+  assert.equal(box().checked, false);
+  assert.deepEqual(saves[1], { find: "[x] x", replace: "[ ] x", unique: true });
 });
 
 test("a box on a page that changed meanwhile shows the page as it is now", async () => {

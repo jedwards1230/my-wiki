@@ -383,6 +383,29 @@ func TestPageService_PatchValidContent(t *testing.T) {
 	}
 }
 
+func TestPageService_PatchUnique(t *testing.T) {
+	storage, _ := setupPagesVault(t)
+	svc := NewPageService(storage)
+	page, err := svc.Patch("index.md", []PatchOp{{Find: "Welcome.", Replace: strptr("- [ ] Milk\n- [ ] Milk\n- [ ] Eggs"), Unique: true}})
+	if err != nil {
+		t.Fatalf("a string that occurs once: %v", err)
+	}
+
+	tick := PatchOp{Find: "[ ] Milk", Replace: strptr("[x] Milk"), Unique: true}
+	if _, err := svc.Patch("index.md", []PatchOp{tick}); err == nil || !strings.Contains(err.Error(), "occurs 2 times") {
+		t.Errorf("a string that occurs twice: err = %v", err)
+	}
+	if after, _ := svc.Read("index.md"); after != page {
+		t.Errorf("the refused patch changed the page:\n%s", after)
+	}
+
+	tick.Unique = false
+	after, err := svc.Patch("index.md", []PatchOp{tick})
+	if err != nil || !strings.Contains(after, "[x] Milk\n- [ ] Milk") {
+		t.Errorf("without unique the first match changes, got %v:\n%s", err, after)
+	}
+}
+
 // strptr returns a pointer to s — used to populate PatchOp.Replace in tests.
 func strptr(s string) *string { return &s }
 
@@ -548,6 +571,7 @@ func TestIsAPIDenied(t *testing.T) {
 	denied := []string{
 		".obsidian", ".obsidian/workspace.json", ".obsidian/nested/deep.json",
 		"./.obsidian/workspace.json", ".obsidian/../.obsidian/workspace.json",
+		"/.obsidian", "/.obsidian/workspace.json", "//.obsidian/workspace.json", "/meta/../.obsidian/workspace.json",
 	}
 	for _, p := range denied {
 		if !IsAPIDenied(p) {

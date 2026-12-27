@@ -403,6 +403,7 @@ func registerTools(
 							Properties: map[string]*jsonschema.Schema{
 								"find":    {Type: "string", Description: "Text to find in the page."},
 								"replace": {Type: "string", Description: "Text to replace it with."},
+								"unique":  {Type: "boolean", Description: "Fail without writing if 'find' occurs more than once, instead of replacing the first occurrence. Default: false."},
 							},
 							Required: []string{"find", "replace"},
 						},

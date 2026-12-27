@@ -499,6 +499,10 @@ components:
       properties:
         find: { type: string }
         replace: { type: string }
+        unique:
+          type: boolean
+          default: false
+          description: Fail without writing if `find` occurs more than once, instead of replacing the first occurrence.
     LintReport:
       type: object
       properties:

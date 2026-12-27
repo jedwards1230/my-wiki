@@ -595,7 +595,12 @@ func getPatchOps(args map[string]any) ([]service.PatchOp, error) {
 			return nil, fmt.Errorf("operation %d: replace must be a string", i)
 		}
 
-		ops = append(ops, service.PatchOp{Find: find, Replace: &replace})
+		unique, ok := m["unique"].(bool)
+		if _, given := m["unique"]; given && !ok {
+			return nil, fmt.Errorf("operation %d: unique must be a boolean", i)
+		}
+
+		ops = append(ops, service.PatchOp{Find: find, Replace: &replace, Unique: unique})
 	}
 
 	return ops, nil
