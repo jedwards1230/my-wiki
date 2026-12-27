@@ -52,6 +52,7 @@ func TestShowLinksBothWays(t *testing.T) {
 		"a/zebra.md":                  "By [address](../net/nas.md#part).\n",
 		"a/nothing.md":                "It says nas, but links to nothing.\n",
 		"a/code.md":                   "`[[nas]]`\n\n```\n[[nas]]\n```\n",
+		"meta/index.md":               "---\ntitle: Meta\ntags: [x]\ndate: 2026-01-01\ngenerated: true\n---\n\n- [[net/nas]]\n",
 		"meta/log.md":                 "## [[nas]] 3 changes\n",
 		"meta/activity/2026-01-01.md": "- edited [[nas]]\n",
 	})

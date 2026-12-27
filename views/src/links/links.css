@@ -47,8 +47,8 @@
   background: none;
   text-align: left;
 }
-button.row:hover {
-  background: var(--surface);
+button.row:hover > .name {
+  text-decoration: underline;
 }
 button.row:focus-visible {
   outline-offset: -2px;

@@ -45,8 +45,10 @@ const maxListed = 100
 
 // ShowLinks returns the links to and from the page at relPath, as data and as
 // text. Links are found on the drawn page, so code blocks, comments and the
-// contents of embedded pages don't count. Every page is read through
-// PageService.Read, like the page itself.
+// contents of embedded pages don't count. Neither do the pages the wiki writes
+// itself, the folder lists and the activity log: they link to every page, so they
+// say nothing about this one. Every page is read through PageService.Read, like
+// the page itself.
 func (s *Service) ShowLinks(relPath string) (*Links, string, error) {
 	content, err := s.pages.Read(relPath)
 	if err != nil {
@@ -89,7 +91,7 @@ func (s *Service) ShowLinks(relPath string) (*Links, string, error) {
 			continue
 		}
 		content, err := s.pages.Read(p)
-		if err != nil || !mayLink(content) {
+		if err != nil || !mayLink(content) || isGenerated(content) {
 			continue // unreadable pages don't stop the rest
 		}
 		from, err := s.page(p, content, slugs)
@@ -110,6 +112,12 @@ func (s *Service) ShowLinks(relPath string) (*Links, string, error) {
 			cmp.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title)), cmp.Compare(a.Path, b.Path))
 	})
 	return out, out.text(), nil
+}
+
+// isGenerated reports whether a page is a folder list DirectoryService wrote.
+func isGenerated(content string) bool {
+	fm, _ := vault.ParseFrontmatterString(content)
+	return fm["generated"] == "true"
 }
 
 func isIndex(name string) int {
