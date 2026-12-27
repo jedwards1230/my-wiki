@@ -45,9 +45,9 @@ internal/
   cli/         Cobra command tree (serve, lint, directory, log, activity)
   server/      HTTP setup, static/markdown/raw handlers, middleware chain
   api/         REST handler on /api/* — delegates to services
-  mcpserver/   MCP server (modelcontextprotocol/go-sdk, protocol revision 2026-07-28) — `wiki_`-prefixed tools (wiki_read, wiki_show, wiki_write, wiki_edit, wiki_show_edits, wiki_list, wiki_search, wiki_delete, wiki_move, wiki_lint, wiki_tags, wiki_whoami, wiki_activity), streamable-http (stateless — required for 2026-07-28) + stdio
+  mcpserver/   MCP server (modelcontextprotocol/go-sdk, protocol revision 2026-07-28) — `wiki_`-prefixed tools (wiki_read, wiki_show, wiki_write, wiki_edit, wiki_show_edits, wiki_show_links, wiki_list, wiki_search, wiki_delete, wiki_move, wiki_lint, wiki_tags, wiki_whoami, wiki_activity), streamable-http (stateless — required for 2026-07-28) + stdio
   mcpserver/views/  Built MCP Apps, embedded. Source and rules: views/ (see views/README.md)
-  pageview/    A page, or what an edit changed, as a tree of allow-listed nodes for the MCP Apps — never HTML, page content is untrusted
+  pageview/    A page, what an edit changed, or the links around a page, as a tree of allow-listed nodes for the MCP Apps — never HTML, page content is untrusted
   service/     Business logic — one service per domain (lint, pages, search, ...)
   render/      Native Go renderer — goldmark + Obsidian extensions → site tree (HTML, listings, sitemap.xml, RSS, 404) into a memfs.Snapshot
   vault/       Vault filesystem ops — page discovery, frontmatter, wikilinks

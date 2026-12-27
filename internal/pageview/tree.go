@@ -50,6 +50,8 @@ type Element struct {
 	// Find and Replace are the wiki_edit operation that toggles a task.
 	Find    string `json:"find,omitempty"`
 	Replace string `json:"replace,omitempty"`
+
+	embed bool // a note that is another page, embedded in this one
 }
 
 // MarshalJSON implements json.Marshaler.
@@ -205,7 +207,7 @@ func (b *builder) convert(n *html.Node, pre bool) []Node {
 			b.embedded++
 			kids := b.kids(n, false)
 			b.embedded--
-			return b.element(n, Element{Tag: "note", Kids: kids})
+			return b.element(n, Element{Tag: "note", Kids: kids, embed: true})
 		case hasClass(n, "callout") && n.Data == "div":
 			e := Element{Tag: "note"}
 			for c := n.FirstChild; c != nil; c = c.NextSibling {

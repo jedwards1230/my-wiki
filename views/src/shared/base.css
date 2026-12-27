@@ -7,6 +7,7 @@
   --muted: var(--color-text-secondary, light-dark(#666660, #a9a89f));
   --line: var(--color-border-primary, light-dark(#e1e0db, #41413c));
   --accent: var(--color-text-info, light-dark(#2450a8, #9dbcf8));
+  --tint: var(--color-background-info, light-dark(#e0e6f2, #343a45));
   --inverse: var(--color-background-inverse, light-dark(#1f1f1d, #eeede8));
   --on-inverse: var(--color-text-inverse, light-dark(#ffffff, #1f1f1d));
   --sans: var(--font-sans, system-ui, -apple-system, "Segoe UI", sans-serif);
@@ -54,6 +55,36 @@ button {
 .btn:disabled {
   color: var(--muted);
   cursor: default;
+}
+.back {
+  display: block;
+  max-width: 100%;
+  min-height: 44px;
+  margin: 0 0 0 -6px;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-align: left;
+}
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+}
+.top > div {
+  min-width: 0;
+}
+.top h2 {
+  font-size: 17px;
+  line-height: 1.35;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.top .btn {
+  flex: none;
 }
 .muted {
   color: var(--muted);

@@ -1,0 +1,82 @@
+.way {
+  padding: 6px 16px 0;
+}
+.way + .top {
+  padding-top: 0;
+}
+.top h2:focus {
+  outline: none;
+}
+.tabs {
+  display: flex;
+  width: fit-content;
+  max-width: calc(100% - 32px);
+  margin: 0 16px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.tabs button {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 7px 0 0 7px;
+  background: none;
+  font-variant-numeric: tabular-nums;
+}
+.tabs button + button {
+  border-left: 1px solid var(--line);
+  border-radius: 0 7px 7px 0;
+}
+.tabs [aria-pressed="true"] {
+  background: var(--tint);
+  font-weight: 600;
+}
+.links {
+  padding: 0;
+  list-style: none;
+}
+.links li {
+  border-top: 1px solid var(--line);
+}
+.row {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+button.row:hover > .name {
+  text-decoration: underline;
+}
+button.row:focus-visible {
+  outline-offset: -2px;
+}
+.row > span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.row > .name {
+  font-weight: 600;
+}
+button.row > .name {
+  color: var(--accent);
+}
+.sentence,
+.unwritten {
+  color: var(--muted);
+}
+.sentence mark {
+  padding: 0 0.15em; /* any above moves the text down a pixel */
+  border-radius: 3px;
+  background: var(--tint);
+  color: var(--ink);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.none,
+.more {
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+}

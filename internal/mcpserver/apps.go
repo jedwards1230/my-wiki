@@ -27,6 +27,12 @@ var reviewApp = app{
 	description: "Shows what an edit changed on a wiki page and undoes any of it.",
 }
 
+var linksApp = app{
+	name:        "links",
+	title:       "See what connects to a page",
+	description: "Shows which wiki pages link to a page, in which sentence, and where it leads.",
+}
+
 func (a app) uri() string { return "ui://my-wiki/" + a.name }
 
 // toolMeta links a tool to the app. Clients without MCP Apps ignore it.
@@ -99,5 +105,24 @@ func showEditsHandler(svc *pageview.Service) mcp.ToolHandler {
 			return errorResult(err.Error()), nil
 		}
 		return structuredResult(edits, text), nil
+	}
+}
+
+// showLinksHandler returns the links to and from a page, for the links app.
+func showLinksHandler(svc *pageview.Service) mcp.ToolHandler {
+	return func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		args, err := unmarshalArgs(req)
+		if err != nil {
+			return errorResult(err.Error()), nil
+		}
+		path := getStringArg(args, "path")
+		if path == "" {
+			return errorResult("path is required"), nil
+		}
+		links, text, err := svc.ShowLinks(ctx, path)
+		if err != nil {
+			return errorResult(err.Error()), nil
+		}
+		return structuredResult(links, text), nil
 	}
 }

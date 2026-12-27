@@ -69,28 +69,43 @@ func (s *Service) Show(relPath string) (*Page, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	slugs, err := s.vault.BuildSlugIndex()
+	d, err := s.drawer()
 	if err != nil {
-		return nil, "", fmt.Errorf("build slug index: %w", err)
+		return nil, "", err
 	}
-	page, err := s.page(relPath, content, slugs)
+	page, err := d.page(relPath, content)
 	return page, content, err
 }
 
-// page renders content as if it were the page at relPath.
-func (s *Service) page(relPath, content string, slugs map[string]string) (*Page, error) {
+// drawer draws pages of the wiki as it was at one moment. It is for one
+// goroutine at a time.
+type drawer struct {
+	*Service
+	slugs    map[string]string // the vault's index
+	renderer *render.Renderer
+}
+
+func (s *Service) drawer() (*drawer, error) {
+	slugs, err := s.vault.BuildSlugIndex()
+	if err != nil {
+		return nil, fmt.Errorf("build slug index: %w", err)
+	}
 	renderer, err := render.NewRenderer(slugs)
 	if err != nil {
 		return nil, fmt.Errorf("new renderer: %w", err)
 	}
+	return &drawer{s, slugs, renderer}, nil
+}
 
+// page renders content as if it were the page at relPath.
+func (d *drawer) page(relPath, content string) (*Page, error) {
 	name := strings.TrimPrefix(path.Clean("/"+filepath.ToSlash(relPath)), "/")
 	name = strings.TrimSuffix(name, ".md")
 	source := []byte(content)
-	parsed, _, _ := renderer.ParsePage(name+".md", source)
-	renderer.WithTransclusion(s.embedded(renderer, parsed.Doc, slugs))
+	parsed, _, _ := d.renderer.ParsePage(name+".md", source)
+	d.renderer.WithTransclusion(d.embedded(parsed.Doc))
 
-	rendered, err := renderer.RenderPage(name+".md", source, time.Time{})
+	rendered, err := d.renderer.RenderPage(name+".md", source, time.Time{})
 	if err != nil {
 		return nil, fmt.Errorf("render %s: %w", name, err)
 	}
@@ -100,7 +115,7 @@ func (s *Service) page(relPath, content string, slugs map[string]string) (*Page,
 		page.Date = rendered.Created.Format("2006-01-02")
 	}
 	b := &builder{
-		links: linkResolver{slugs: slugs, dir: path.Dir(name), baseURL: s.baseURL},
+		links: linkResolver{slugs: d.slugs, dir: path.Dir(name), baseURL: d.baseURL},
 		tasks: findTasks(parsed, content),
 	}
 	if err := b.build(page, string(rendered.ContentHTML)); err != nil {
@@ -112,24 +127,24 @@ func (s *Service) page(relPath, content string, slugs map[string]string) (*Page,
 // embedded parses the pages that doc pulls in with ![[page]], and the pages
 // those pull in, as deep as the renderer follows them. A page that can't be read
 // is left out and the renderer marks the embed as missing.
-func (s *Service) embedded(r *render.Renderer, doc ast.Node, slugs map[string]string) (map[string]*render.ParsedPage, map[string]string) {
+func (d *drawer) embedded(doc ast.Node) (map[string]*render.ParsedPage, map[string]string) {
 	cache := map[string]*render.ParsedPage{}
 	titles := map[string]string{}
 	level := []ast.Node{doc}
 	for depth := 0; depth < render.MaxTranscludeDepth && len(level) > 0; depth++ {
 		var next []ast.Node
-		for _, d := range level {
-			for _, target := range embedTargets(d) {
+		for _, doc := range level {
+			for _, target := range embedTargets(doc) {
 				key := strings.ToLower(target)
-				canonical, ok := slugs[key]
+				canonical, ok := d.slugs[key]
 				if _, seen := cache[key]; seen || !ok {
 					continue
 				}
-				content, err := s.pages.Read(canonical)
+				content, err := d.pages.Read(canonical)
 				if err != nil {
 					continue
 				}
-				parsed, _, sub := r.ParsePage(canonical+".md", []byte(content))
+				parsed, _, sub := d.renderer.ParsePage(canonical+".md", []byte(content))
 				cache[key] = parsed
 				titles[key] = parsed.Title
 				next = append(next, sub)

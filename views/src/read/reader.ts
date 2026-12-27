@@ -1,4 +1,4 @@
-import { el, icon } from "../shared/dom.ts";
+import { backButton, el, icon } from "../shared/dom.ts";
 import type { Host } from "../shared/host.ts";
 import { day, isPage, sectionOf, type Page, type PageElement } from "../shared/page.ts";
 import { explain } from "../shared/problem.ts";
@@ -15,8 +15,15 @@ interface Stop {
 
 const stop = (page: Page): Stop => ({ page, open: page.sections.length ? 0 : -1, scroll: 0 });
 
+/** Where the reader came from, when another view opened it. */
+export interface Origin {
+  /** "Back to" goes in front of it. */
+  name: string;
+  back(): void;
+}
+
 /** Shows first and lets the reader follow its links, all inside one card. */
-export function reader(first: Page, host: Host): HTMLElement {
+export function reader(first: Page, host: Host, origin?: Origin): HTMLElement {
   const trail: Stop[] = [stop(first)];
   const scroll = el("div", { class: "scroll" });
   const note = toast();
@@ -168,11 +175,8 @@ export function reader(first: Page, host: Host): HTMLElement {
     note.clear();
 
     const head = el("header", { class: "head" });
-    if (previous) {
-      const button = el("button", { class: "back", type: "button" }, `‹ Back to ${previous.title}`);
-      button.addEventListener("click", back);
-      head.append(button);
-    }
+    if (previous) head.append(backButton(previous.title, back));
+    else if (origin) head.append(backButton(origin.name, origin.back));
     const title = el("h2", { tabindex: -1 }, page.title);
     head.append(title);
 

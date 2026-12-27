@@ -45,6 +45,7 @@ func TestAppToolsLinkToTheirResource(t *testing.T) {
 	want := map[string]string{
 		"wiki_show":       "ui://my-wiki/read",
 		"wiki_show_edits": "ui://my-wiki/review",
+		"wiki_show_links": "ui://my-wiki/links",
 	}
 
 	tools, err := session.ListTools(t.Context(), nil)
@@ -200,6 +201,7 @@ func TestErrorsTheAppsKnow(t *testing.T) {
 		want string
 	}{
 		{"wiki_show", map[string]any{"path": "nope/nope"}, "page not found"},
+		{"wiki_show_links", map[string]any{"path": "nope/nope"}, "page not found"},
 		{"wiki_show", map[string]any{"path": ".obsidian/x"}, "page not found"},
 		{"wiki_show", map[string]any{"path": "project"}, "is a directory, not a page"},
 		{"wiki_edit", map[string]any{"path": "project/alpha", "operations": op("nope", "x")}, "find string not found"},

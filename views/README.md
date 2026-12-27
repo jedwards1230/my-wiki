@@ -7,6 +7,7 @@ chat when a linked tool is called. Vite and TypeScript, no UI framework.
 |---|---|---|
 | `read` | `wiki_show` | Shows a page, follows its links in place, ticks its tasks |
 | `review` | `wiki_show_edits` | Shows what an edit changed, one change at a time, and undoes any of it |
+| `links` | `wiki_show_links` | Shows what links to a page and where it leads, and goes from page to page |
 
 ## Build
 

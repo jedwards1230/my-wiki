@@ -20,7 +20,7 @@ The binary doesn't know which shape it runs in — it's all flag/subcommand sele
 
 - **In-process renderer.** HTML is rendered by a native Go renderer (`internal/render`) — no external build step. See [RENDERER.md](RENDERER.md).
 - **Obsidian as source of truth.** Markdown on disk with YAML frontmatter. The server never owns content — it renders, indexes, and lints. Obsidian's own client edits the vault; `wiki-server` is one of several consumers.
-- **MCP is the agent contract.** Every vault op is an MCP tool (`wiki_read`, `wiki_write`, `wiki_edit`, `wiki_list`, `wiki_search`, `wiki_lint`, ...); the REST API is a thin re-skin of the same service layer. `wiki_show` and `wiki_show_edits` add views for the person in the chat: [MCP Apps](../views/README.md) that draw a page, or what an edit changed.
+- **MCP is the agent contract.** Every vault op is an MCP tool (`wiki_read`, `wiki_write`, `wiki_edit`, `wiki_list`, `wiki_search`, `wiki_lint`, ...); the REST API is a thin re-skin of the same service layer. `wiki_show`, `wiki_show_edits` and `wiki_show_links` add views for the person in the chat: [MCP Apps](../views/README.md) that draw a page, what an edit changed, or what a page connects to.
 - **Stripping by transport, not config.** Stdio skips watchers, rendering, auth, and webhooks because the per-session lifetime makes them pointless (issue #65 plans a config-driven refactor).
 - **Activity logging lives in the vault.** Mutations auto-append to `meta/activity/YYYY-MM-DD.md` and `meta/log.md` — searchable, syncable, no separate database.
 - **Schema is markdown.** `meta/schema.md` is canonical, exposed as MCP resource `wiki://schema`. Lint rules are hard-coded (kebab-case tags, required frontmatter, link integrity); schema *content* is per-vault.
