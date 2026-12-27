@@ -133,6 +133,7 @@ func New(v *vault.Vault, searchSvc *service.SearchService, opts ...Option) *mcp.
 
 	registerResources(s, pages)
 	registerApp(s, readApp, cfg.viewsDir)
+	registerApp(s, reviewApp, cfg.viewsDir)
 	registerTools(s, v.Dir, cfg.instanceName, cfg.notifier, lint, directory, activity, pages, pageview.New(v, pages, cfg.baseURL), tags, searchSvc)
 	s.AddReceivingMiddleware(cacheHintMiddleware)
 
@@ -408,11 +409,67 @@ func registerTools(
 							Required: []string{"find", "replace"},
 						},
 					},
+					"unchanged_since": {
+						Type:        "string",
+						Description: "Receipt from an earlier wiki_edit of this page. Fail without writing unless the page is still exactly as that edit left it.",
+					},
 				},
 				Required: []string{"path", "operations"},
 			},
 		},
 		editHandler(pages, lint, vaultDir, notifier),
+	)
+
+	// --- wiki_show_edits: Show the user what edits changed, in the review app ---
+	// The server keeps no history. The earlier text comes from the operations, and
+	// the receipts prove it is what the page said (service.PageService.Changes).
+	s.AddTool(
+		&mcp.Tool{
+			Name:        "wiki_show_edits",
+			Description: "Show the user what your wiki_edit calls changed on one page, as text they can read and undo. Use it when the user asks what changed or wants to check an edit. Works for the latest edits to a page, as long as nothing else has changed it since. It can't show a wiki_write.",
+			Annotations: &mcp.ToolAnnotations{
+				Title:           "Show Edits",
+				ReadOnlyHint:    true,
+				DestructiveHint: boolPtr(false),
+				IdempotentHint:  true,
+				OpenWorldHint:   boolPtr(false),
+			},
+			InputSchema: &jsonschema.Schema{
+				Type: "object",
+				Properties: map[string]*jsonschema.Schema{
+					"path": {
+						Type:        "string",
+						Description: "Relative path of the edited page, as passed to wiki_edit.",
+					},
+					"edits": {
+						Type:        "array",
+						Description: "The wiki_edit calls to show, oldest first. Usually one.",
+						Items: &jsonschema.Schema{
+							Type: "object",
+							Properties: map[string]*jsonschema.Schema{
+								"operations": {
+									Type:        "array",
+									Description: "The operations exactly as they were sent.",
+									Items: &jsonschema.Schema{
+										Type: "object",
+										Properties: map[string]*jsonschema.Schema{
+											"find":    {Type: "string"},
+											"replace": {Type: "string"},
+										},
+										Required: []string{"find", "replace"},
+									},
+								},
+								"receipt": {Type: "string", Description: "The receipt wiki_edit returned."},
+							},
+							Required: []string{"operations", "receipt"},
+						},
+					},
+				},
+				Required: []string{"path", "edits"},
+			},
+			Meta: reviewApp.toolMeta(),
+		},
+		showEditsHandler(pageViews),
 	)
 
 	// --- wiki_list: List pages with optional detail ---

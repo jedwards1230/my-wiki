@@ -97,7 +97,8 @@ func (h *Handler) handlePagePatch(w http.ResponseWriter, r *http.Request) {
 
 	r.Body = http.MaxBytesReader(w, r.Body, 10<<20) // 10 MB
 	var body struct {
-		Operations []service.PatchOp `json:"operations"`
+		Operations     []service.PatchOp `json:"operations"`
+		UnchangedSince string            `json:"unchanged_since"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON body")
@@ -109,7 +110,7 @@ func (h *Handler) handlePagePatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	content, err := h.pages.Patch(path, body.Operations)
+	result, err := h.pages.Patch(path, body.Operations, body.UnchangedSince)
 	if err != nil {
 		msg := err.Error()
 		switch {
@@ -117,12 +118,15 @@ func (h *Handler) handlePagePatch(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, msg)
 		case strings.Contains(msg, "page not found"):
 			writeError(w, http.StatusNotFound, msg)
-		case strings.Contains(msg, "path traversal"),
+		case errors.Is(err, service.ErrPageChanged):
+			writeError(w, http.StatusConflict, msg)
+		case errors.Is(err, service.ErrReceipt),
+			strings.Contains(msg, "path traversal"),
 			strings.Contains(msg, "must not be empty"),
 			strings.Contains(msg, "must be non-empty"),
 			strings.Contains(msg, "must be provided"):
 			writeError(w, http.StatusBadRequest, msg)
-		case strings.Contains(msg, "find string not found"):
+		case strings.Contains(msg, "find string"): // not found, or not unique
 			writeError(w, http.StatusUnprocessableEntity, msg)
 		default:
 			writeError(w, http.StatusInternalServerError, msg)
@@ -134,7 +138,8 @@ func (h *Handler) handlePagePatch(w http.ResponseWriter, r *http.Request) {
 	warnings := h.lint.LintPage(path)
 	writeJSONWithWarnings(w, http.StatusOK, map[string]string{
 		"path":    path,
-		"content": content,
+		"content": result.Content,
+		"receipt": result.Receipt,
 	}, warnings)
 }
 

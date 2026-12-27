@@ -1,4 +1,4 @@
-// Package pageview turns a wiki page into the data the wiki_show app draws.
+// Package pageview turns wiki pages into the data the MCP Apps draw.
 //
 // It renders the page with internal/render, the same engine the website uses,
 // then converts the HTML into a small tree of allow-listed nodes (see tree.go).
@@ -73,9 +73,15 @@ func (s *Service) Show(relPath string) (*Page, string, error) {
 	if err != nil {
 		return nil, "", fmt.Errorf("build slug index: %w", err)
 	}
+	page, err := s.page(relPath, content, slugs)
+	return page, content, err
+}
+
+// page renders content as if it were the page at relPath.
+func (s *Service) page(relPath, content string, slugs map[string]string) (*Page, error) {
 	renderer, err := render.NewRenderer(slugs)
 	if err != nil {
-		return nil, "", fmt.Errorf("new renderer: %w", err)
+		return nil, fmt.Errorf("new renderer: %w", err)
 	}
 
 	name := strings.TrimPrefix(path.Clean("/"+filepath.ToSlash(relPath)), "/")
@@ -86,7 +92,7 @@ func (s *Service) Show(relPath string) (*Page, string, error) {
 
 	rendered, err := renderer.RenderPage(name+".md", source, time.Time{})
 	if err != nil {
-		return nil, "", fmt.Errorf("render %s: %w", name, err)
+		return nil, fmt.Errorf("render %s: %w", name, err)
 	}
 
 	page := &Page{Path: name, Title: rendered.Title}
@@ -98,9 +104,9 @@ func (s *Service) Show(relPath string) (*Page, string, error) {
 		tasks: findTasks(parsed, content),
 	}
 	if err := b.build(page, string(rendered.ContentHTML)); err != nil {
-		return nil, "", fmt.Errorf("convert %s: %w", name, err)
+		return nil, fmt.Errorf("convert %s: %w", name, err)
 	}
-	return page, content, nil
+	return page, nil
 }
 
 // embedded parses the pages that doc pulls in with ![[page]], and the pages

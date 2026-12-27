@@ -1,13 +1,8 @@
 import { el } from "./dom.ts";
 
 /** A card with only a message: loading, an error, or nothing to show. */
-export function stateCard(title: string, detail = "", kind: "status" | "alert" = "status"): HTMLElement {
-  return el(
-    "div",
-    { class: "card state", role: kind },
-    el("p", { class: "state-title" }, title),
-    detail && el("p", { class: "muted" }, detail),
-  );
+export function stateCard(text: string, kind: "status" | "alert" = "status"): HTMLElement {
+  return el("div", { class: "card state", role: kind }, el("p", {}, text));
 }
 
 /** A short message over the bottom of a card, so the card keeps its height. */

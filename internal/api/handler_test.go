@@ -321,6 +321,39 @@ func TestPagePatchEndpointFindNotFound(t *testing.T) {
 	}
 }
 
+func TestPagePatchEndpointPreconditions(t *testing.T) {
+	mux, _ := setupTestMux(t)
+	patch := func(body string) (int, string) {
+		r := httptest.NewRequest(http.MethodPatch, "/api/pages/project/alpha.md", strings.NewReader(body))
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		var res struct {
+			Data struct {
+				Receipt string `json:"receipt"`
+			} `json:"data"`
+		}
+		_ = json.Unmarshal(w.Body.Bytes(), &res)
+		return w.Code, res.Data.Receipt
+	}
+	code, receipt := patch(`{"operations":[{"find":"Content.","replace":"Same. Same."}]}`)
+	if code != http.StatusOK || receipt == "" {
+		t.Fatalf("patch: %d, receipt %q", code, receipt)
+	}
+	if code, _ := patch(`{"operations":[{"find":"Same.","replace":"x","unique":true}]}`); code != http.StatusUnprocessableEntity {
+		t.Errorf("a find string that isn't unique: %d, want 422", code)
+	}
+	edit := `{"operations":[{"find":"Same. Same.","replace":"Content."}],"unchanged_since":"` + receipt + `"}`
+	if code, _ := patch(edit); code != http.StatusOK {
+		t.Errorf("an unchanged page: %d", code)
+	}
+	if code, _ := patch(edit); code != http.StatusConflict {
+		t.Errorf("a changed page: %d, want 409", code)
+	}
+	if code, _ := patch(`{"operations":[{"find":"a","replace":"b"}],"unchanged_since":"x"}`); code != http.StatusBadRequest {
+		t.Errorf("a bad receipt: %d, want 400", code)
+	}
+}
+
 // TestPagePatchEndpointOmittedReplace verifies that omitting the "replace" key
 // is rejected with a 4xx and leaves the page unchanged (a missing key must not
 // be treated as an empty-string delete).

@@ -42,7 +42,10 @@ func call(t *testing.T, s *mcp.ClientSession, tool string, args map[string]any) 
 // metadata to the resource, checking what it needs to draw the app at each step.
 func TestAppToolsLinkToTheirResource(t *testing.T) {
 	session := connectTo(t, setupTestVault(t))
-	want := map[string]string{"wiki_show": "ui://my-wiki/read"}
+	want := map[string]string{
+		"wiki_show":       "ui://my-wiki/read",
+		"wiki_show_edits": "ui://my-wiki/review",
+	}
 
 	tools, err := session.ListTools(t.Context(), nil)
 	if err != nil {
@@ -139,5 +142,72 @@ func TestShowReturnsThePageAsData(t *testing.T) {
 	want := `{"date":"2026-01-01","intro":[{"c":[{"c":["about"],"page":"about","t":"a"}],"t":"p"}],"path":"index","sections":[],"title":"Home"}`
 	if string(got) != want {
 		t.Errorf("structured content:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// TestShowEditsUsesWhatEditReturned follows an agent: it edits a page, then
+// passes its operations and the receipt from the result to wiki_show_edits.
+func TestShowEditsUsesWhatEditReturned(t *testing.T) {
+	session := connectTo(t, setupTestVault(t))
+	ops := []any{map[string]any{"find": "Content.", "replace": "Better content."}}
+	edited := call(t, session, "wiki_edit", map[string]any{"path": "project/alpha", "operations": ops})
+	if edited.IsError {
+		t.Fatal(getTextContent(edited))
+	}
+	// The app and the model both find the receipt at the start of the last block.
+	last := edited.Content[len(edited.Content)-1].(*mcp.TextContent).Text
+	first, _, _ := strings.Cut(last, "\n")
+	receipt, ok := strings.CutPrefix(first, "Receipt: ")
+	if !ok || !strings.Contains(getTextContent(edited), "Better content.") {
+		t.Fatalf("want the page first and the receipt last, got %q", last)
+	}
+
+	show := func() *mcp.CallToolResult {
+		return call(t, session, "wiki_show_edits", map[string]any{
+			"path": "project/alpha", "edits": []any{map[string]any{"operations": ops, "receipt": receipt}},
+		})
+	}
+	res := show()
+	data, _ := json.Marshal(res.StructuredContent)
+	if res.IsError || !strings.Contains(string(data), `"t":"now"`) {
+		t.Errorf("structured content = %s\n%s", data, getTextContent(res))
+	}
+	if text := getTextContent(res); !strings.Contains(text, "- Content.\n+ Better content.") {
+		t.Errorf("text = %s", text)
+	}
+
+	undo := map[string]any{"path": "project/alpha", "operations": []any{map[string]any{"find": "Better content.", "replace": "Content."}}, "unchanged_since": receipt}
+	if res := call(t, session, "wiki_edit", undo); res.IsError {
+		t.Errorf("undo: %s", getTextContent(res))
+	}
+	for name, res := range map[string]*mcp.CallToolResult{"undo again": call(t, session, "wiki_edit", undo), "show again": show()} {
+		if !res.IsError || getTextContent(res) != "the page has changed since this edit" {
+			t.Errorf("%s: %s", name, getTextContent(res))
+		}
+	}
+}
+
+// TestErrorsTheAppsKnow pins the wording views/src/shared/problem.ts looks for
+// to choose what a person reads.
+func TestErrorsTheAppsKnow(t *testing.T) {
+	session := connectTo(t, setupTestVault(t))
+	op := func(find, replace string) []any {
+		return []any{map[string]any{"find": find, "replace": replace, "unique": true}}
+	}
+	for _, tc := range []struct {
+		tool string
+		args map[string]any
+		want string
+	}{
+		{"wiki_show", map[string]any{"path": "nope/nope"}, "page not found"},
+		{"wiki_show", map[string]any{"path": ".obsidian/x"}, "page not found"},
+		{"wiki_show", map[string]any{"path": "project"}, "is a directory, not a page"},
+		{"wiki_edit", map[string]any{"path": "project/alpha", "operations": op("nope", "x")}, "find string not found"},
+		{"wiki_edit", map[string]any{"path": "project/alpha", "operations": op("t", "x")}, "find string occurs"},
+		{"wiki_edit", map[string]any{"path": "project/alpha", "operations": op("title:", "x:")}, "frontmatter"},
+	} {
+		if res := call(t, session, tc.tool, tc.args); !res.IsError || !strings.Contains(getTextContent(res), tc.want) {
+			t.Errorf("%s %v: %q, want %q", tc.tool, tc.args, getTextContent(res), tc.want)
+		}
 	}
 }

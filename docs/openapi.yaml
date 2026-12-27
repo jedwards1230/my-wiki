@@ -493,6 +493,9 @@ components:
           type: array
           minItems: 1
           items: { $ref: "#/components/schemas/PatchOp" }
+        unchanged_since:
+          type: string
+          description: Receipt from an earlier patch of this page. Fails with 409 unless the page is still exactly as that patch left it.
       required: [operations]
     PatchOp:
       type: object

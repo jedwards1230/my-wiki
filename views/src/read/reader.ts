@@ -1,8 +1,9 @@
 import { el, icon } from "../shared/dom.ts";
-import { message, type Host } from "../shared/host.ts";
+import type { Host } from "../shared/host.ts";
+import { day, isPage, sectionOf, type Page, type PageElement } from "../shared/page.ts";
+import { explain } from "../shared/problem.ts";
 import { toast } from "../shared/states.ts";
-import { day, isPage, sectionOf, type Page, type PageElement } from "./page.ts";
-import { draw, type Actions } from "./tree.ts";
+import { draw, type Actions } from "../shared/tree.ts";
 
 /** One page the reader has been to, and how they left it. */
 interface Stop {
@@ -33,7 +34,7 @@ export function reader(first: Page, host: Host): HTMLElement {
     link:
       openLink &&
       ((url) => {
-        openLink(url).catch((err: unknown) => note.show(message(err), true));
+        openLink(url).catch(() => note.show("The link couldn't be opened.", true));
       }),
     tick: callTool && ((task, box) => void tick(task, box)),
   };
@@ -54,13 +55,13 @@ export function reader(first: Page, host: Host): HTMLElement {
       trail.length = at + 1;
     } else {
       card.setAttribute("aria-busy", "true");
-      note.show(`Opening ${target}…`);
+      note.show("Opening the page…");
       try {
         const page = await load(target);
         if (turn !== request) return;
         trail.push(stop(page));
       } catch (err) {
-        if (turn === request) note.show(`Couldn't open ${target}: ${message(err)}`);
+        if (turn === request) note.show(explain(err, "This page couldn't be opened."));
         return;
       } finally {
         if (turn === request) card.removeAttribute("aria-busy");
@@ -107,14 +108,14 @@ export function reader(first: Page, host: Host): HTMLElement {
       Object.assign(task, { checked: on, find: replace, replace: find });
     } catch (err) {
       saved = false;
-      outcome = `Not saved: ${message(err)}`;
+      outcome = `Not saved. ${explain(err, "")}`.trim();
     }
     // The page may have changed since it was opened, and every other box needs
     // an edit that fits the new text.
     try {
       const page = await load(place.page.path);
       if (!saved && JSON.stringify(page) !== JSON.stringify(place.page)) {
-        outcome = "Not saved: the page had changed. This is how it is now";
+        outcome = "Not saved. The page had changed, and this is how it is now.";
       }
       place.page = page;
     } catch (err) {

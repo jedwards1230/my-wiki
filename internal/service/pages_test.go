@@ -374,11 +374,11 @@ func TestPageService_PatchValidContent(t *testing.T) {
 	// Patch index.md (which has valid frontmatter) — result should still be valid
 	result, err := svc.Patch("index.md", []PatchOp{
 		{Find: "Welcome.", Replace: strptr("Welcome to the wiki.")},
-	})
+	}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(result, "Welcome to the wiki.") {
+	if !strings.Contains(result.Content, "Welcome to the wiki.") {
 		t.Error("expected patched content")
 	}
 }
@@ -386,23 +386,23 @@ func TestPageService_PatchValidContent(t *testing.T) {
 func TestPageService_PatchUnique(t *testing.T) {
 	storage, _ := setupPagesVault(t)
 	svc := NewPageService(storage)
-	page, err := svc.Patch("index.md", []PatchOp{{Find: "Welcome.", Replace: strptr("- [ ] Milk\n- [ ] Milk\n- [ ] Eggs"), Unique: true}})
+	page, err := svc.Patch("index.md", []PatchOp{{Find: "Welcome.", Replace: strptr("- [ ] Milk\n- [ ] Milk\n- [ ] Eggs"), Unique: true}}, "")
 	if err != nil {
 		t.Fatalf("a string that occurs once: %v", err)
 	}
 
 	tick := PatchOp{Find: "[ ] Milk", Replace: strptr("[x] Milk"), Unique: true}
-	if _, err := svc.Patch("index.md", []PatchOp{tick}); err == nil || !strings.Contains(err.Error(), "occurs 2 times") {
+	if _, err := svc.Patch("index.md", []PatchOp{tick}, ""); err == nil || !strings.Contains(err.Error(), "occurs 2 times") {
 		t.Errorf("a string that occurs twice: err = %v", err)
 	}
-	if after, _ := svc.Read("index.md"); after != page {
+	if after, _ := svc.Read("index.md"); after != page.Content {
 		t.Errorf("the refused patch changed the page:\n%s", after)
 	}
 
 	tick.Unique = false
-	after, err := svc.Patch("index.md", []PatchOp{tick})
-	if err != nil || !strings.Contains(after, "[x] Milk\n- [ ] Milk") {
-		t.Errorf("without unique the first match changes, got %v:\n%s", err, after)
+	after, err := svc.Patch("index.md", []PatchOp{tick}, "")
+	if err != nil || !strings.Contains(after.Content, "[x] Milk\n- [ ] Milk") {
+		t.Errorf("without unique the first match changes, got %v:\n%+v", err, after)
 	}
 }
 
@@ -424,7 +424,7 @@ func TestPageService_PatchOmittedReplaceRejected(t *testing.T) {
 
 		_, err = svc.Patch("index.md", []PatchOp{
 			{Find: "Welcome.", Replace: nil},
-		})
+		}, "")
 		if err == nil {
 			t.Fatal("expected error for omitted replace, got nil")
 		}
@@ -447,12 +447,12 @@ func TestPageService_PatchOmittedReplaceRejected(t *testing.T) {
 
 		result, err := svc.Patch("index.md", []PatchOp{
 			{Find: "Welcome.", Replace: strptr("")},
-		})
+		}, "")
 		if err != nil {
 			t.Fatalf("explicit empty replace should succeed, got %v", err)
 		}
-		if strings.Contains(result, "Welcome.") {
-			t.Errorf("expected 'Welcome.' to be deleted, still present in %q", result)
+		if strings.Contains(result.Content, "Welcome.") {
+			t.Errorf("expected 'Welcome.' to be deleted, still present in %q", result.Content)
 		}
 	})
 }
@@ -527,7 +527,7 @@ func TestPageService_MutationCallbackPatch(t *testing.T) {
 
 	_, err := svc.Patch("index.md", []PatchOp{
 		{Find: "Welcome.", Replace: strptr("Hello.")},
-	})
+	}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -667,7 +667,7 @@ func TestPageService_PatchDeniedReturnsSentinel(t *testing.T) {
 	storage, _ := setupPagesVault(t)
 	svc := NewPageService(storage)
 
-	if _, err := svc.Patch(".obsidian/workspace.json", []PatchOp{{Find: "{}", Replace: strptr("[]")}}); !errors.Is(err, ErrPathDenied) {
+	if _, err := svc.Patch(".obsidian/workspace.json", []PatchOp{{Find: "{}", Replace: strptr("[]")}}, ""); !errors.Is(err, ErrPathDenied) {
 		t.Errorf("Patch(.obsidian) err = %v, want ErrPathDenied", err)
 	}
 }

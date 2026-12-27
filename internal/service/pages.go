@@ -374,45 +374,68 @@ func (s *PageService) Move(src, dst string) error {
 	return nil
 }
 
+// PatchResult is a page after Patch changed it.
+type PatchResult struct {
+	Content string
+	// Receipt identifies the edit. Changes needs it to work out what the edit
+	// did, and Patch takes it to refuse a page that has changed since.
+	Receipt string
+}
+
 // Patch applies a series of find-and-replace operations to an existing page.
 // If any find string is not found, or a Unique one is found more than once, it
-// returns an error without writing.
-func (s *PageService) Patch(relPath string, ops []PatchOp) (string, error) {
+// returns an error without writing. unchangedSince is the receipt of an earlier
+// edit, or empty: the page must then be exactly as that edit left it, or Patch
+// returns ErrPageChanged without writing.
+func (s *PageService) Patch(relPath string, ops []PatchOp, unchangedSince string) (*PatchResult, error) {
 	if IsAPIDenied(relPath) {
-		return "", ErrPathDenied
+		return nil, ErrPathDenied
 	}
 	if len(ops) == 0 {
-		return "", fmt.Errorf("operations must not be empty")
+		return nil, fmt.Errorf("operations must not be empty")
 	}
 	for i, op := range ops {
 		if op.Find == "" {
-			return "", fmt.Errorf("operation %d: find must be non-empty", i)
+			return nil, fmt.Errorf("operation %d: find must be non-empty", i)
 		}
 		if op.Replace == nil {
-			return "", fmt.Errorf("operation %d: replace must be provided", i)
+			return nil, fmt.Errorf("operation %d: replace must be provided", i)
 		}
 	}
 
 	content, err := s.Read(relPath)
 	if err != nil {
-		return "", err
+		return nil, err
+	}
+	rec := receipt{before: digestOf(content)}
+	if unchangedSince != "" {
+		earlier, err := parseReceipt(unchangedSince)
+		if err != nil {
+			return nil, err
+		}
+		if earlier.after != rec.before {
+			return nil, ErrPageChanged
+		}
 	}
 
 	for i, op := range ops {
-		if !strings.Contains(content, op.Find) {
-			return "", fmt.Errorf("patch op %d: find string not found in %s", i, relPath)
+		at := strings.Index(content, op.Find)
+		if at < 0 {
+			return nil, fmt.Errorf("patch op %d: find string not found in %s", i, relPath)
 		}
 		if n := strings.Count(content, op.Find); op.Unique && n > 1 {
-			return "", fmt.Errorf("patch op %d: find string occurs %d times in %s, want once", i, n, relPath)
+			return nil, fmt.Errorf("patch op %d: find string occurs %d times in %s, want once", i, n, relPath)
 		}
-		content = strings.Replace(content, op.Find, *op.Replace, 1)
+		rec.at = append(rec.at, at)
+		content = content[:at] + *op.Replace + content[at+len(op.Find):]
 	}
+	rec.after = digestOf(content)
 
 	if err := s.Write(relPath, content); err != nil {
-		return "", err
+		return nil, err
 	}
 
-	return content, nil
+	return &PatchResult{Content: content, Receipt: rec.String()}, nil
 }
 
 // extractTitle extracts the title field from YAML frontmatter bytes.
