@@ -403,6 +403,10 @@ func (s *PageService) Patch(relPath string, ops []PatchOp, unchangedSince string
 		}
 	}
 
+	if unchangedSince != "" {
+		// The receipt is for the file the earlier edit saved, which Write named.
+		relPath = slug.NormalizePath(ensureMD(relPath))
+	}
 	content, err := s.Read(relPath)
 	if err != nil {
 		return nil, err

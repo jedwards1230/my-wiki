@@ -199,3 +199,29 @@ func TestPatchUnchangedSince(t *testing.T) {
 		t.Errorf("an unchanged page: %v, %+v", err, res)
 	}
 }
+
+// A page can have a name on disk that the server would not have given it. An
+// edit then saves to a new name, and that is the page its receipt is for.
+func TestReceiptFollowsTheSavedName(t *testing.T) {
+	storage, _ := setupPagesVault(t)
+	if err := storage.WriteFile("My Page.md", []byte(receiptFront+"Two 8 TB drives.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	svc := NewPageService(storage)
+	ops := []PatchOp{{Find: "8 TB", Replace: strptr("16 TB")}}
+	res, err := svc.Patch("My Page", ops, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	changes, err := svc.Changes("My Page", []PastEdit{{Operations: ops, Receipt: res.Receipt}})
+	if err != nil || changes.Path != "my-page.md" {
+		t.Fatalf("changes = %+v, %v", changes, err)
+	}
+	undo := []PatchOp{{Find: "16 TB", Replace: strptr("8 TB")}}
+	if _, err := svc.Patch("My Page", undo, res.Receipt); err != nil {
+		t.Errorf("undo by the name the edit was given: %v", err)
+	}
+	if got, _ := svc.Read("my-page"); !strings.Contains(got, "Two 8 TB") {
+		t.Errorf("not undone:\n%s", got)
+	}
+}
