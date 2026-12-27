@@ -24,6 +24,7 @@ export function review(edits: Edits, host: Host, args: Record<string, unknown>):
 
   /** Changes the page on the wiki so that these changes are undone and no others. */
   async function save(next: boolean[], doing: string): Promise<void> {
+    const focus = asking ? "all" : focused();
     asking = false;
     problem = "";
     busy = doing;
@@ -47,7 +48,7 @@ export function review(edits: Edits, host: Host, args: Record<string, unknown>):
       problem = stale ? CHANGED : why ? `Nothing was changed. ${why}` : "That didn't finish. Try again.";
     }
     busy = "";
-    render();
+    render(focus);
   }
 
   /** A chat can be opened again much later, with the result it had then. */
@@ -78,7 +79,13 @@ export function review(edits: Edits, host: Host, args: Record<string, unknown>):
     at += step;
     expanded = false;
     problem = stale ? CHANGED : "";
-    render();
+    // At either end the arrow just used is off, so the focus goes to the other one.
+    render(at === 0 ? "next" : at === changes.length - 1 ? "back" : focused());
+  }
+
+  /** The button that has the focus. */
+  function focused(): string | undefined {
+    return (document.activeElement as HTMLElement | null)?.dataset?.key;
   }
 
   function status(): string {
@@ -128,7 +135,7 @@ export function review(edits: Edits, host: Host, args: Record<string, unknown>):
   }
 
   /** Draws everything. The focus stays on the same button, or goes to `focus`. */
-  function render(focus = (document.activeElement as HTMLElement | null)?.dataset?.key): void {
+  function render(focus = focused()): void {
     const change = changes[at]!;
     const isUndone = undone[at]!;
     const all = undone.every(Boolean);
@@ -167,14 +174,21 @@ export function review(edits: Edits, host: Host, args: Record<string, unknown>):
       ...(problem ? [el("p", { class: "problem", role: "alert" }, problem)] : []),
       body,
     );
-    // A long change is cut short, so that the card stays a card.
-    const long = !expanded && shown.scrollHeight > 520;
-    shown.classList.toggle("cut", long);
-    if (!long) more.remove();
+    more.hidden = true;
+    cut();
     if (focus) scroll.querySelector<HTMLElement>(`[data-key="${focus}"]:not(:disabled)`)?.focus({ preventScroll: true });
   }
 
+  /** Cuts a long change short, so that the card stays a card. */
+  function cut(): void {
+    const shown = scroll.querySelector(".change .prose")!;
+    if (expanded || shown.scrollHeight <= 520) return;
+    shown.classList.add("cut");
+    scroll.querySelector<HTMLElement>("[data-key=more]")!.hidden = false;
+  }
+
   render();
+  queueMicrotask(cut); // it has no height until the caller has put the card on the page
   if (callTool && Array.isArray(args.edits)) void check();
   return card;
 }

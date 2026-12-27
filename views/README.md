@@ -6,6 +6,7 @@ chat when a linked tool is called. Vite and TypeScript, no UI framework.
 | App | Tool | What it does |
 |---|---|---|
 | `read` | `wiki_show` | Shows a page, follows its links in place, ticks its tasks |
+| `review` | `wiki_show_edits` | Shows what an edit changed, one change at a time, and undoes any of it |
 
 ## Build
 
@@ -28,8 +29,10 @@ after each build.
 
 - `<app>.html`: an app's entry. The build picks up every one it finds.
 - `src/<app>/`: that app.
-- `src/shared/`: the connection to the client, theme, and loading and error
-  states. Start here for a new app.
+- `src/shared/`: what the apps have in common. A new app calls `start` from
+  `start.ts`, which connects to the client and shows the loading and error
+  states. `tree.ts` draws wiki content, and `problem.ts` turns the server's
+  errors into sentences for a person.
 - `internal/mcpserver/apps.go`: registers the resource and links the tool to it.
 
 ## Rules
@@ -43,4 +46,5 @@ after each build.
 - No `vh` or other viewport heights: the frame grows with its content, so they
   feed back on themselves. Some clients cut a frame off at 1000 pixels, so a card
   stops at 900 and scrolls inside.
+- Text a person reads has no tool names, field names or paths in it.
 - No forms, dialogs, pop-ups, storage or clipboard. Strict clients block them.

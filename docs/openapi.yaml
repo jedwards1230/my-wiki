@@ -242,13 +242,14 @@ paths:
               schema:
                 type: object
                 properties:
-                  data: { $ref: "#/components/schemas/PageContent" }
+                  data: { $ref: "#/components/schemas/PatchedPage" }
                   warnings:
                     type: array
                     items: { $ref: "#/components/schemas/LintIssue" }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }
         "500": { $ref: "#/components/responses/Error" }
 
@@ -486,6 +487,14 @@ components:
           type: string
           description: RFC 3339 timestamp; present only when sort_by=modified.
       required: [path, has_meta]
+    PatchedPage:
+      type: object
+      properties:
+        path: { type: string }
+        content: { type: string }
+        receipt:
+          type: string
+          description: Identifies the page before and after this patch. Pass it as `unchanged_since` to a later patch.
     PatchRequest:
       type: object
       properties:

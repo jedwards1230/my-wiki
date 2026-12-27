@@ -5,7 +5,7 @@
  */
 const KNOWN: [RegExp, string][] = [
   [/page not found|is a directory, not a page/, "There is no such page in the wiki."],
-  [/the page has changed since this edit/, "The page has changed since this edit."],
+  [/the page has changed since this edit/, "The page has changed since this edit, so it can't be shown."],
   [/find string (not found|occurs)/, "The page had changed."],
   [/frontmatter|date format/, "The page needs a title, tags and a date before it can be saved."],
 ];

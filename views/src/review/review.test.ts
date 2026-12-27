@@ -140,3 +140,33 @@ test("without tool calls the changes can only be read", () => {
   assert.equal(app.card.querySelector(".prose")!.textContent, "two");
   assert.ok(app.button("next")!.disabled);
 });
+
+test("the focus stays where a keyboard left it", async () => {
+  const app = open(wiki().host);
+  const on = () => (document.activeElement as HTMLElement).dataset.key;
+  app.button("one")!.focus();
+  await app.press("one");
+  assert.equal(on(), "one", "after a save, which turns the button off for a moment");
+  app.button("next")!.focus();
+  await app.press("next");
+  assert.equal(on(), "back", "at the last change, where next is off");
+});
+
+test("a long change is cut short from the start, until all of it is asked for", async (t) => {
+  // happy-dom has no layout: like in a browser, only what is on the page has a height.
+  const proto = document.defaultView!.HTMLElement.prototype as { scrollHeight?: number };
+  Object.defineProperty(proto, "scrollHeight", {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.isConnected ? 900 : 0;
+    },
+  });
+  t.after(() => delete proto.scrollHeight);
+  const app = open(wiki().host);
+  await settle();
+  assert.equal(app.button("more")!.hidden, false);
+  assert.ok(app.card.querySelector(".prose.cut"));
+  await app.press("more");
+  assert.equal(app.button("more")!.hidden, true);
+  assert.equal(app.card.querySelector(".prose.cut"), null);
+});

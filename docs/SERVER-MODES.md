@@ -20,7 +20,7 @@ One binary, four runtime surfaces. They share the same vault, services, and MCP 
 | Raw file serving (`/raw/*`) | ✅ | ✅ | ❌ | ❌ |
 | MCP transport | ❌ | streamable-http | streamable-http | stdio |
 | MCP tools (`wiki_read`/`wiki_write`/`wiki_lint`/...) | ❌ | ✅ | ✅ | ✅ |
-| MCP Apps (`wiki_show`) | ❌ | ✅ | ✅ | ✅ |
+| MCP Apps (`wiki_show`, `wiki_show_edits`) | ❌ | ✅ | ✅ | ✅ |
 | `wiki_whoami` `instance_name` field | n/a | ✅ | ✅ | ✅ |
 | OIDC auth | ✅ | ✅ | ✅ | ❌ |
 | Webhook dispatch | ✅ | ✅ | ✅ | ❌ |
