@@ -41,7 +41,7 @@ function wiki(pages: Page[]) {
 test("a link opens in place, and back returns", async () => {
   const { host, answer } = wiki([page("b", link("a"))]);
   const card = reader(page("a", link("b")), host);
-  assert.equal(card.querySelector(".back"), null);
+  assert.ok(!card.querySelector(".back"));
   follow(card, "b");
   assert.equal(title(card), "A", "the page stays while the next one loads");
   await answer("b");
@@ -49,7 +49,7 @@ test("a link opens in place, and back returns", async () => {
   assert.equal(card.querySelector(".back")!.textContent, "‹ Back to A");
   follow(card, "a"); // already behind us, so this goes back instead of on
   assert.equal(title(card), "A");
-  assert.equal(card.querySelector(".back"), null);
+  assert.ok(!card.querySelector(".back"));
 });
 
 test("the last link pressed wins, whatever order the answers come in", async () => {
@@ -105,7 +105,7 @@ test("a box that couldn't be saved goes back to how it was", async () => {
 
 test("without tool calls the page is still readable", () => {
   const card = reader(page("a", link("b"), task(true)), {});
-  assert.equal(card.querySelector("[role=link]"), null);
+  assert.ok(!card.querySelector("[role=link]"));
   assert.equal(card.querySelector("input")!.disabled, true);
 });
 

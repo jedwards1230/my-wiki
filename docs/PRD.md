@@ -139,6 +139,7 @@ aliases. A federating gateway may still add a prefix of its own. Every failure i
 | Tool | Intent | Parameters | Semantics |
 |---|---|---|---|
 | `wiki_read` | Fetch a page verbatim | `path`* | `.md` appended if omitted. Returns raw file text incl. frontmatter. |
+| `wiki_show` | Show a page to the user | `path`* | Same text and same access rules as `wiki_read`, plus the page as structured data for the `read` app, which clients with MCP Apps draw in the chat. Separate from `wiki_read` because agents call that constantly, and each call would open a page. The app follows links by calling `wiki_show` and ticks tasks through `wiki_edit`. |
 | `wiki_write` | Create or overwrite | `path`*, `title`*, `tags`*, `content`*, `date`, `description`, `extra_frontmatter` | Frontmatter is **assembled from structured params** — agents must not embed YAML in `content`. Filename slugified server-side. No existence check: last write wins. Returns lint warnings for the page. |
 | `wiki_edit` | Targeted find/replace | `path`*, `operations`* `[{find*, replace*}]` | All-or-nothing: a missing `find` aborts before any write. Replaces first occurrence per op. Returns the full new content + lint warnings. |
 | `wiki_list` | Enumerate pages | `prefix`, `detail`, `sort_by` (`name`\|`modified`), `limit` | `detail:false` → `{path,title,has_meta}`; `detail:true` → `{path,title,description,tags}`. `sort_by=modified` + `limit` is the "recently changed" idiom. |
@@ -157,11 +158,12 @@ aliases. A federating gateway may still add a prefix of its own. Every failure i
 `wiki_write` and `wiki_edit` accept it as an optional precondition; a stale token is a conflict, not an
 overwrite. Omitting it preserves today's last-write-wins behavior, so no existing caller breaks.
 
-*Annotations:* `wiki_read`/`wiki_list`/`wiki_search`/`wiki_lint`/`wiki_tags`/`wiki_whoami` are read-only +
+*Annotations:* `wiki_read`/`wiki_show`/`wiki_list`/`wiki_search`/`wiki_lint`/`wiki_tags`/`wiki_whoami` are read-only +
 idempotent; `wiki_write`/`wiki_edit`/`wiki_delete`/`wiki_move` are marked destructive. **There is no dry-run parameter on any tool.**
 
-**Resources:** exactly one — `wiki://schema` (`text/markdown`), the agent operating manual, backed by
-`meta/schema.md`. No prompts, no resource templates. `ServerOptions.Capabilities` is left **nil** on
+**Resources:** `wiki://schema` (`text/markdown`), the agent operating manual, backed by
+`meta/schema.md`, and `ui://my-wiki/read` (`text/html;profile=mcp-app`), the MCP App that `wiki_show`
+links to. Page content reaches the app as allow-listed nodes, never as HTML. No prompts, no resource templates. `ServerOptions.Capabilities` is left **nil** on
 purpose so the SDK auto-derives a truthy `resources` capability; an explicit empty struct serializes
 as `{}`, which is falsy in Python and silently kills ContextForge resource federation.
 
@@ -266,7 +268,8 @@ inventory; a new one must be documented there in the same PR.
 | `WIKI_VAULT_DIR` | `/data/vault` | Vault root (`--vault`) |
 | `WIKI_INSTANCE_NAME` | — | Human label surfaced by `wiki_whoami` |
 | `WIKI_PORT` / `WIKI_MCP_PORT` | `8080` / `0` (off) | Listeners |
-| `WIKI_BASE_URL` | — | Absolute links in sitemap/RSS/canonical/OpenGraph; unset ⇒ relative only |
+| `WIKI_BASE_URL` | — | Absolute links in sitemap/RSS/canonical/OpenGraph, and to site files in `wiki_show`; unset ⇒ relative only |
+| `WIKI_VIEWS_DIR` | — | Folder of built MCP Apps to use instead of the embedded ones, for work on `views/` |
 | `WIKI_SITE_TITLE`, `WIKI_ROOT_DESCRIPTION` | `My Wiki`, `Shared knowledge base` | Chrome |
 | `WIKI_WATCH` | `true` | fsnotify watcher |
 | `WIKI_WATCH_EXCLUDE_DIRS` / `WIKI_INDEX_EXCLUDE_DIRS` / `WIKI_INDEX_NORECENTS_DIRS` | `.obsidian` / — / `meta/activity` | Scope control |

@@ -235,7 +235,7 @@ const hostilePage = `<script>PWNED()</script>
 <p onclick="PWNED()" style="background:url(javascript:PWNED())">kept words</p>
 
 [one](javascript:PWNED()) [two](JaVaScRiPt:PWNED()) [three](vbscript:PWNED()) [four](data:text/html,PWNED)
-<a href="java&#10;script:PWNED()">five</a> <a href=" &#1;javascript:PWNED()">six</a> <a href="//evil.example/x">seven</a>
+<a href="java&#10;script:PWNED()">five</a> <a href=" &#1;javascript:PWNED()">six</a> <a href="//evil.example/x">seven</a> <a href="javascript://evil.example/%0aPWNED()">seven</a>
 <a href="file:///etc/passwd">eight</a> <a href="blob:https://x/PWNED">nine</a> <a href="https:PWNED">ten</a>
 
 ![x](javascript:PWNED()) ![[x" onerror="1.png]] [[x" onmouseover="1|eleven]]

@@ -18,7 +18,7 @@ const click = (root: HTMLElement, selector: string) => root.querySelector<HTMLEl
 
 test("text is never read as HTML", () => {
   const root = render([{ t: "p", c: ["<img src=x onerror=alert(1)>"] }]);
-  assert.equal(root.querySelector("img"), null);
+  assert.ok(!root.querySelector("img"));
   assert.equal(root.textContent, "<img src=x onerror=alert(1)>");
 });
 
@@ -34,12 +34,12 @@ test("only web and mail addresses can be followed, and none is an href", () => {
   const link = (url: string) => void opened.push(url);
   for (const href of ["javascript:alert(1)", "data:text/html,x", "//x.example", "vbscript:x", " https://x.example"]) {
     const root = render([{ t: "a", href, c: ["x"] }], { link });
-    assert.equal(root.querySelector("[role=link]"), null, href);
+    assert.ok(!root.querySelector("[role=link]"), href);
     assert.equal(root.textContent, "x");
   }
   for (const href of ["https://x.example/a", "HTTP://x.example", "mailto:a@x.example"]) {
     const root = render([{ t: "a", href, c: ["x"] }], { link });
-    assert.equal(root.querySelector("[href]"), null);
+    assert.ok(!root.querySelector("[href]"));
     click(root, "[role=link]");
     assert.equal(opened.pop(), href);
   }
@@ -50,7 +50,7 @@ test("a link is plain text when the client can't follow it", () => {
     { t: "a", href: "https://x.example", c: ["out"] },
     { t: "a", page: "network/nas", c: ["in"] },
   ]);
-  assert.equal(root.querySelector("[role=link]"), null);
+  assert.ok(!root.querySelector("[role=link]"));
   assert.equal(root.textContent, "outin");
 });
 
@@ -70,7 +70,7 @@ test("page links open, unwritten ones say so", () => {
 
 test("an image becomes a box with its file name", () => {
   const root = render([{ t: "file", kind: "image", name: "rack.jpg", c: ["The rack"] }]);
-  assert.equal(root.querySelector("img"), null);
+  assert.ok(!root.querySelector("img"));
   assert.match(root.textContent!, /rack\.jpg.*The rack.*Image, not shown here/);
 });
 

@@ -38,6 +38,9 @@ CLAUDE.md
 # Dev tooling not used by the Dockerfile or chart
 /scripts/
 
+# Source of the MCP Apps. What ships is the build in internal/mcpserver/views/.
+/views/
+
 # Tests and fixtures
 *_test.go
 testdata/

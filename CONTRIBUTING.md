@@ -31,6 +31,8 @@ gofmt -w .
 go mod tidy
 ```
 
+The MCP Apps in `views/` need Node 24 to rebuild, but only when you change them; the build is committed. See [views/README.md](views/README.md).
+
 ## Documentation
 
 Keep documentation current as part of the change, not as a follow-up — update the README and any affected docs in the same PR. A new environment variable belongs in its godoc in `internal/cli/envvars.go` (the canonical inventory); a new CLI subcommand or rendering feature should be reflected in the README and the relevant file under `docs/`.

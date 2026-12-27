@@ -17,6 +17,9 @@ coverage.out
 # Node modules (image installs its own)
 node_modules
 
+# Source of the MCP Apps; the image uses the build in internal/mcpserver/views
+/views
+
 # Deploy assets unused by the image build
 deploy
 compose.yaml
