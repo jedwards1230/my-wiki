@@ -68,7 +68,7 @@ button.row > .name {
   color: var(--muted);
 }
 .sentence mark {
-  padding: 0.05em 0.15em;
+  padding: 0 0.15em; /* any above moves the text down a pixel */
   border-radius: 3px;
   background: var(--tint);
   color: var(--ink);

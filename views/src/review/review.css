@@ -47,7 +47,7 @@
   margin-top: 12px;
 }
 .prose :is(.was, .now) {
-  padding: 0.05em 0.15em;
+  padding: 0 0.15em; /* any above moves the text down a pixel */
   border-radius: 3px;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
