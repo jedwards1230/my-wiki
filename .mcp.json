@@ -5,7 +5,10 @@
       "args": [
         "@playwright/mcp@0.0.88",
         "--browser",
-        "firefox"
+        "chromium",
+        "--headless",
+        "--isolated",
+        "--sandbox"
       ]
     }
   }

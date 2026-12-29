@@ -671,4 +671,4 @@ echo
 echo "Serve it (auth fails closed, so the opt-out is required):"
 echo "  WIKI_AUTH_DISABLED=true ./wiki-server serve --vault $VAULT --port 9876"
 echo
-echo "Then verify with Playwright (firefox), e.g. http://localhost:9876/"
+echo "Then verify with Playwright (chromium), e.g. http://localhost:9876/"
