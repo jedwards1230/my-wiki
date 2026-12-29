@@ -90,10 +90,12 @@ isolates a feature, so screenshots cover the whole render surface. Extend it
 when you add a rendering feature. It only clears folders it created (marked with
 `.seed-vault`); delete an older unmarked `/tmp/wiki-test-vault` by hand once.
 
-The Playwright MCP server is declared in `.mcp.json` (`--browser firefox`). On
-Claude Code on the web, `.claude/hooks/session-start.sh` installs the firefox
-browser binary so `browser_navigate` works without manual setup; locally, run
-`npx playwright install firefox` once.
+The Playwright MCP server is declared in `.mcp.json`, pinned to 0.0.88 with
+`--browser chromium --headless --isolated --sandbox`: no window, a fresh profile
+per session, Chromium's own sandbox on. Locally, run
+`npx @playwright/mcp@0.0.88 install-browser chromium` once. Claude Code on the web
+sessions run as root, where Chromium's sandbox can't start, so there (and only
+there) the entry uses the preinstalled Google Chrome with `--no-sandbox`.
 
 ## Native Renderer Frontend
 
