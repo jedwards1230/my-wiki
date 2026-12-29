@@ -93,9 +93,9 @@ when you add a rendering feature. It only clears folders it created (marked with
 The Playwright MCP server is declared in `.mcp.json`, pinned to 0.0.88 with
 `--browser chromium --headless --isolated --sandbox`: no window, a fresh profile
 per session, Chromium's own sandbox on. Locally, run
-`npx @playwright/mcp@0.0.88 install-browser chromium` once. Chromium refuses to
-start its sandbox as root, so this browser doesn't work in Claude Code on the web
-sessions, which run as root.
+`npx @playwright/mcp@0.0.88 install-browser chromium` once. Claude Code on the web
+sessions run as root, where Chromium's sandbox can't start, so there (and only
+there) the entry uses the preinstalled Google Chrome with `--no-sandbox`.
 
 ## Native Renderer Frontend
 
